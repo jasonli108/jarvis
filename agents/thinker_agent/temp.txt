@@ -1,0 +1,24 @@
+import os
+
+def run(task):
+    """Executes the thinker logic to create a Master Plan."""
+    print(f"Thinker Agent is analyzing the 'why' and creating a Master Plan for: {task}")
+    
+    # Placeholder for actual LLM call (OpenAI o1 or Claude 3.5/3.7)
+    # The user would need to set OPENAI_API_KEY or ANTHROPIC_API_KEY in their .env
+    
+    # Example logic for a Master Plan:
+    master_plan = f"""
+--- MASTER PLAN for '{task}' ---
+1. Analysis: Determine the core requirements and constraints.
+2. Strategy: Break down the goal into atomic sub-tasks.
+3. Execution Path:
+   - Identify which agents are needed.
+   - Sequence their actions.
+4. Validation: Verify that the final result aligns with the original intent.
+    """
+    return master_plan
+
+if __name__ == "__main__":
+    # Test for the thinker agent
+    print(run("Build a new website"))

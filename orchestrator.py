@@ -1,0 +1,252 @@
+import os
+import sys
+import json
+import re
+import datetime
+import importlib.util
+from pathlib import Path
+from typing import List, Dict, Any, Optional
+from pydantic import BaseModel, Field
+
+# CLI and UI
+import typer
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+from rich.live import Live
+from rich.progress import Progress, SpinnerColumn, TextColumn
+from rich import print as rprint
+
+# Add current dir to sys.path to allow imports
+sys.path.append(str(Path(__file__).parent))
+
+from agents.base_agent import AgentInput, AgentOutput
+from agents.thinker_agent.agent import ThinkerAgent
+from agents.memory_agent.agent import MemoryAgent
+
+console = Console()
+app = typer.Typer(help="Jarvis: A Multi-Agent Orchestrator inspired by OpenClaw.")
+
+class SessionState(BaseModel):
+    user_prompt: str
+    master_plan: str = ""
+    history: List[Dict[str, Any]] = Field(default_factory=list)
+    compressed_history: str = ""
+    is_complete: bool = False
+    step_count: int = 0
+    max_steps: int = 10
+
+class JarvisOrchestrator:
+    def __init__(self, agents_dir='agents'):
+        # Ensure agents_dir is absolute based on where orchestrator.py is located
+        self.base_path = Path(__file__).parent.resolve()
+        self.agents_dir = self.base_path / agents_dir
+        self.agents = {}
+        self.router = ThinkerAgent()
+        self.memory = MemoryAgent()
+
+    def discover_agents(self):
+        """Discovers all sub-agents in the agents directory."""
+        for agent_path in self.agents_dir.iterdir():
+            if agent_path.is_dir() and not agent_path.name.startswith(("_", "__")):
+                agent_name = agent_path.name
+                skill_file = agent_path / 'SKILL.md'
+                agent_file = agent_path / 'agent.py'
+                
+                if skill_file.exists() and agent_file.exists():
+                    with open(skill_file, 'r') as f:
+                        skill_description = f.read().strip()
+                    
+                    self.agents[agent_name] = {
+                        'skill': skill_description,
+                        'module_path': agent_file
+                    }
+
+    def call_agent(self, agent_name: str, task: str, context: Optional[Dict[str, Any]] = None) -> AgentOutput:
+        """Calls an agent to perform a task."""
+        if agent_name not in self.agents:
+            return AgentOutput(agent_name=agent_name, content=f"Agent '{agent_name}' not found.", success=False)
+
+        module_path = self.agents[agent_name]['module_path']
+        spec = importlib.util.spec_from_file_location(agent_name, module_path)
+        agent_module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(agent_module)
+
+        # All refactored agents now support class-based run via AgentInput
+        # We'll try to instantiate the class if possible, or fall back to the run() function
+        try:
+            # Look for a class that ends with 'Agent' (e.g. CoderAgent)
+            agent_class = None
+            for attr in dir(agent_module):
+                if attr.endswith("Agent") and attr != "BaseAgent" and attr != "ThinkerAgent":
+                    agent_class = getattr(agent_module, attr)
+                    break
+            
+            if agent_class:
+                agent_instance = agent_class()
+                return agent_instance.run(AgentInput(task=task, context=context or {}))
+            else:
+                # Fallback to module-level run function
+                return agent_module.run(AgentInput(task=task, context=context or {}))
+        except Exception as e:
+            # Ultimate fallback to task string if Pydantic model fails
+            result_content = agent_module.run(task)
+            return AgentOutput(agent_name=agent_name, content=result_content)
+
+    def save_workspace_files(self, history: List[Dict[str, Any]]):
+        """Saves code blocks to the workspace/ folder."""
+        workspace_dir = Path("workspace")
+        workspace_dir.mkdir(exist_ok=True)
+        saved_files = []
+
+        for entry in history:
+            content = entry['result']
+            # Improved regex to catch filenames in headers
+            blocks = re.findall(r'##? ([\w\.-]+)\n```(?:python|markdown|html|css|js)?\n(.*?)\n```', content, re.DOTALL)
+            
+            if not blocks:
+                # Fallback for generic blocks
+                generic_py = re.findall(r'```python\n(.*?)\n```', content, re.DOTALL)
+                if generic_py: blocks = [("implementation.py", generic_py[0])]
+
+            for filename, code in blocks:
+                filepath = workspace_dir / filename
+                with open(filepath, 'w', encoding='utf-8') as f:
+                    f.write(code.strip())
+                saved_files.append(str(filepath))
+        return saved_files
+
+    def log_session(self, state: SessionState):
+        """Logs the entire session to a Markdown file in the Obsidian vault."""
+        timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        log_dir = Path("/home/yuheng108/myNotes/personal_notes/Jarvis_Agent_Data/orchestrator")
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_file = log_dir / f"Session_{timestamp}.md"
+        
+        log_content = f"# Jarvis Session: {timestamp}\n\n## User Prompt\n{state.user_prompt}\n\n"
+        log_content += f"## Master Plan\n{state.master_plan}\n\n## History\n"
+        for res in state.history:
+            log_content += f"### Agent: {res['agent']}\n{res['result']}\n\n"
+        
+        with open(log_file, 'w', encoding='utf-8') as f:
+            f.write(log_content)
+        return log_file
+
+@app.callback(invoke_without_command=True)
+def main(ctx: typer.Context):
+    """
+    Jarvis: A Multi-Agent Orchestrator.
+    If no command is provided, starts an interactive chat.
+    """
+    if ctx.invoked_subcommand is None:
+        console.print(Panel.fit("[bold blue]Jarvis Interactive Mode[/bold blue]", border_style="blue"))
+        while True:
+            task = typer.prompt("What would you like Jarvis to do? (type 'exit' to quit)")
+            if task.lower() in ["exit", "quit"]:
+                break
+            if task.strip():
+                chat(task)
+
+@app.command()
+def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarvis to perform")):
+    """Start a Jarvis session. Prompts for task if not provided."""
+    if task is None:
+        task = typer.prompt("What is the task for this session?")
+        
+    orchestrator = JarvisOrchestrator()
+    orchestrator.discover_agents()
+    state = SessionState(user_prompt=task)
+
+    console.print(Panel.fit(f"[bold blue]Jarvis Orchestrator[/bold blue]\n[italic]Task: {task}[/italic]", border_style="blue"))
+
+    with console.status("[bold green]Thinking...") as status:
+        # Phase 1: Planning
+        try:
+            current_files = ", ".join(os.listdir("."))
+        except:
+            current_files = "Unknown"
+            
+        plan_output = orchestrator.router.run(AgentInput(
+            task=task, 
+            context={"mode": "plan", "current_files": current_files}
+        ))
+        state.master_plan = plan_output.content
+        
+        status.stop()
+        console.print(Panel(state.master_plan, title="[bold green]Technical Strategy[/bold green]", border_style="green"))
+        status.start()
+
+        # Phase 2: Execution
+        while not state.is_complete and state.step_count < state.max_steps:
+            state.step_count += 1
+            
+            # 1. Get Compressed History from Memory (Token Efficient)
+            state.compressed_history = orchestrator.memory.get_compressed_context(task)
+            status.update(f"[bold yellow]Step {state.step_count}: Routing...")
+            
+            available_skills = ", ".join(orchestrator.agents.keys())
+            
+            route_output = orchestrator.router.run(AgentInput(
+                task=task,
+                context={
+                    "mode": "route",
+                    "history": state.compressed_history,
+                    "available_agents": available_skills,
+                    "master_plan": state.master_plan
+                }
+            ))
+            
+            try:
+                json_match = re.search(r'\{.*\}', route_output.content, re.DOTALL)
+                if not json_match:
+                    console.print(f"[bold red]Router Error:[/bold red] Model failed to provide JSON. Output: {route_output.content[:200]}...")
+                    break
+                decision = json.loads(json_match.group())
+                
+                next_agent = decision.get("next_agent", "finish")
+                if next_agent.lower() == "finish":
+                    state.is_complete = True
+                    break
+                
+                status.update(f"[bold cyan]Agent {next_agent} is working...")
+                result = orchestrator.call_agent(next_agent, decision.get("task_for_agent", ""))
+                
+                # 2. Store result in Memory
+                orchestrator.memory.store_observation(next_agent, decision.get("task_for_agent", ""), result.content)
+                state.history.append({"agent": next_agent, "result": result.content})
+                
+                status.stop()
+                summary = result.content[:300].replace("\n", " ") + "..." if len(result.content) > 300 else result.content
+                console.print(f"[bold blue]✓ {next_agent}[/bold blue]: [italic]{summary}[/italic]")
+                status.start()
+                
+            except Exception as e:
+                console.print(f"[bold red]Error in loop:[/bold red] {e}")
+                break
+
+    # Finalization
+    saved = orchestrator.save_workspace_files(state.history)
+    log_path = orchestrator.log_session(state)
+    
+    console.print("\n[bold green]Session Complete![/bold green]")
+    if saved:
+        console.print(f"Files saved to workspace: [blue]{', '.join([os.path.basename(f) for f in saved])}[/blue]")
+    console.print(f"Session logged to: [blue]{log_path}[/blue]")
+
+@app.command()
+def list():
+    """List available agents and their skills."""
+    orchestrator = JarvisOrchestrator()
+    orchestrator.discover_agents()
+    
+    table = Table(title="Available Jarvis Agents")
+    table.add_column("Agent", style="cyan")
+    table.add_column("Skill/Description", style="magenta")
+    
+    for name, info in orchestrator.agents.items():
+        table.add_row(name, info['skill'])
+    
+    console.print(table)
+
+if __name__ == "__main__":
+    app()

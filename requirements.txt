@@ -1,0 +1,7 @@
+requests
+python-dotenv
+pydantic
+chromadb
+sentence-transformers
+typer
+rich

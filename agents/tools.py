@@ -1,0 +1,95 @@
+import os
+import subprocess
+import shlex
+from pathlib import Path
+from typing import Dict, Any, Callable
+
+class Tool:
+    def __init__(self, name: str, func: Callable, description: str):
+        self.name = name
+        self.func = func
+        self.description = description
+
+    def execute(self, **kwargs) -> str:
+        try:
+            return self.func(**kwargs)
+        except Exception as e:
+            return f"Error executing tool {self.name}: {str(e)}"
+
+# --- TOOL FUNCTIONS ---
+
+def _normalize_path(path: str) -> str:
+    """Fixes common LLM path hallucinations and expands ~."""
+    # Expand ~ to home directory
+    path = os.path.expanduser(path)
+    
+    # Convert hallucinated 'home/jarvis' or 'Users/Researcher' to real paths
+    path = path.replace("/home/jarvis/codebase", "/home/yuheng108/CS/jarvis")
+    path = path.replace("/home/jarvis", "/home/yuheng108/CS/jarvis")
+    path = path.replace("/Users/Researcher/Documents/Obsidian/Vaults/Jarvis", "/home/yuheng108/myNotes/personal_notes")
+    return path
+
+def read_file(path: str, start_line: int = 1, end_line: int = None) -> str:
+    """Reads a file, optionally within a line range."""
+    path = _normalize_path(path)
+    p = Path(path)
+    if not p.exists(): return f"Error: File {path} does not exist."
+    try:
+        with open(p, 'r', encoding='utf-8') as f:
+            lines = f.readlines()
+            if end_line is None: end_line = len(lines)
+            return "".join(lines[start_line-1:end_line])
+    except Exception as e:
+        return str(e)
+
+def write_file(path: str, content: str) -> str:
+    """Writes or overwrites a file."""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(content)
+        return f"Successfully wrote to {path}"
+    except Exception as e:
+        return str(e)
+
+def list_dir(path: str = ".") -> str:
+    """Lists files in a directory."""
+    path = _normalize_path(path)
+    try:
+        files = os.listdir(path)
+        return "\n".join(files)
+    except Exception as e:
+        return str(e)
+
+def run_command(command: str) -> str:
+    """Runs a shell command safely."""
+    # Note: In a production Jarvis, we'd add more safety checks here.
+    try:
+        result = subprocess.run(
+            command, shell=True, capture_output=True, text=True, timeout=30
+        )
+        output = result.stdout + result.stderr
+        return output if output else "Command executed with no output."
+    except subprocess.TimeoutExpired:
+        return "Error: Command timed out."
+    except Exception as e:
+        return str(e)
+
+def grep_search(pattern: str, path: str = ".") -> str:
+    """Searches for a pattern in files (using ripgrep or grep)."""
+    path = _normalize_path(path)
+    # Prefer ripgrep if available, else grep
+    cmd = f"grep -rnE {shlex.quote(pattern)} {shlex.quote(path)}"
+    return run_command(cmd)
+
+# --- REGISTRY ---
+
+def get_default_tools() -> Dict[str, Tool]:
+    return {
+        "read_file": Tool("read_file", read_file, "Read a file. Args: path, start_line, end_line"),
+        "write_file": Tool("write_file", write_file, "Write content to a file. Args: path, content"),
+        "list_dir": Tool("list_dir", list_dir, "List files in a directory. Args: path"),
+        "run_command": Tool("run_command", run_command, "Run a shell command. Args: command"),
+        "grep_search": Tool("grep_search", grep_search, "Search for a pattern in files. Args: pattern, path")
+    }

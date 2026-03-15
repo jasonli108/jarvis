@@ -1,6 +1,7 @@
 import os
 
 from dotenv import load_dotenv
+from langchain_nvidia_ai_endpoints import ChatNVIDIA
 
 load_dotenv()
 
@@ -17,9 +18,19 @@ NVIDIA_CONFIG = {
     "enable_thinking": True,
 }
 
+MOONSHOTAI_KIMI_K2_THINKING_CONFIG = {
+    "type": "moonshotai",
+    "model": "moonshotai/kimi-k2-thinking",
+    "temperature": 1.0,
+    "top_p": 0.9,
+    "max_tokens": 16384,
+    "reasoning_budget": 16384,
+    "enable_thinking": True,
+}
+
 AGENT_MODELS = {
     "default": NVIDIA_CONFIG,
-    "thinker": NVIDIA_CONFIG,
+    "thinker": MOONSHOTAI_KIMI_K2_THINKING_CONFIG,
     "jarvis": NVIDIA_CONFIG,
     "memory": NVIDIA_CONFIG,
     "coder": NVIDIA_CONFIG,

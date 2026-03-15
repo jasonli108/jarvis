@@ -54,6 +54,8 @@ class BaseAgent(ABC):
         # but for now, let's prioritize the config if it's explicitly set to nvidia
         if config["type"] == "nvidia":
             return self._call_nvidia(prompt, config)
+        elif config["type"] == "moonshotai":
+            return self._call_moonshotai(prompt, config)
         else:
             model = model_override or config.get("model", "llama3.2:latest")
             return self._call_ollama(prompt, model)
@@ -103,6 +105,50 @@ class BaseAgent(ABC):
             return "Error: langchain_nvidia_ai_endpoints not installed."
         except Exception as e:
             return f"Error calling NVIDIA: {str(e)}"
+
+    def _call_moonshotai(self, prompt: str, config: Dict[str, Any]) -> str:
+        """Calls MoonshotAI (Kimi-K2) via NVIDIA AI Foundation Endpoints."""
+        # Kimi-K2 on NVIDIA endpoints uses the same ChatNVIDIA class
+        try:
+            from langchain_nvidia_ai_endpoints import ChatNVIDIA
+            
+            api_key = os.getenv("MOONSHOTAI_API_KEY")
+            if not api_key:
+                return "Error: MOONSHOTAI_API_KEY not found in environment."
+
+            client = ChatNVIDIA(
+                model=config.get("model"),
+                api_key=api_key,
+                temperature=config.get("temperature", 1.0),
+                top_p=config.get("top_p", 0.9),
+                max_tokens=config.get("max_tokens", 16384),
+                reasoning_budget=config.get("reasoning_budget", 16384),
+                chat_template_kwargs={"enable_thinking": config.get("enable_thinking", True)},
+            )
+
+            messages = [{"role": "user", "content": prompt}]
+            
+            full_content = ""
+            full_reasoning = ""
+            
+            # Streaming for reasoning and content
+            for chunk in client.stream(messages):
+                if chunk.additional_kwargs and "reasoning_content" in chunk.additional_kwargs:
+                    reasoning = chunk.additional_kwargs["reasoning_content"]
+                    full_reasoning += reasoning
+                    print(reasoning, end="", file=sys.stderr, flush=True)
+                
+                if chunk.content:
+                    full_content += chunk.content
+                    print(chunk.content, end="", file=sys.stderr, flush=True)
+
+            print("\n", file=sys.stderr)
+            return full_content or "Error: No response from MoonshotAI model."
+
+        except ImportError:
+            return "Error: langchain_nvidia_ai_endpoints not installed."
+        except Exception as e:
+            return f"Error calling MoonshotAI: {str(e)}"
 
     def _call_ollama(self, prompt: str, model: str) -> str:
         """Internal helper for Ollama API calls with increased limits."""
@@ -172,12 +218,20 @@ class BaseAgent(ABC):
         except:
             current_files = "Could not list files."
 
+        # Import trusted directories for the prompt
+        try:
+            from config import TRUSTED_DIRECTORIES
+            trusted_str = ", ".join(TRUSTED_DIRECTORIES)
+        except:
+            trusted_str = "Current directory only."
+
         env_context = f"""
         GLOBAL ENVIRONMENT:
         - Current Working Directory (CWD): {cwd}
         - Project Name: {project_name}
         - Files in CWD: {current_files}
         - Obsidian Vault: /home/yuheng108/myNotes/personal_notes
+        - Trusted Directories (Write Access): {trusted_str}
         - Current OS: Linux
         """
         

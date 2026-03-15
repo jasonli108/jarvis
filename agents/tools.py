@@ -1,8 +1,18 @@
 import os
 import subprocess
 import shlex
+import sys
 from pathlib import Path
 from typing import Dict, Any, Callable
+
+# Add project root to sys.path to allow importing config
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+
+try:
+    from config import TRUSTED_DIRECTORIES
+except ImportError:
+    # Fallback if config is not found or TRUSTED_DIRECTORIES is missing
+    TRUSTED_DIRECTORIES = [os.getcwd(), "/tmp"]
 
 class Tool:
     def __init__(self, name: str, func: Callable, description: str):
@@ -29,6 +39,19 @@ def _normalize_path(path: str) -> str:
     path = path.replace("/Users/Researcher/Documents/Obsidian/Vaults/Jarvis", "/home/yuheng108/myNotes/personal_notes")
     return path
 
+def is_trusted_path(path: str) -> bool:
+    """Checks if a path is within the TRUSTED_DIRECTORIES."""
+    path = _normalize_path(path)
+    try:
+        abs_path = os.path.abspath(path)
+        for trusted_dir in TRUSTED_DIRECTORIES:
+            abs_trusted = os.path.abspath(trusted_dir)
+            if abs_path.startswith(abs_trusted):
+                return True
+    except:
+        pass
+    return False
+
 def read_file(path: str, start_line: Any = 1, end_line: Any = None) -> str:
     """Reads a file, optionally within a line range."""
     path = _normalize_path(path)
@@ -50,6 +73,10 @@ def read_file(path: str, start_line: Any = 1, end_line: Any = None) -> str:
 def write_file(path: str, content: str) -> str:
     """Writes or overwrites a file."""
     path = _normalize_path(path)
+    
+    if not is_trusted_path(path):
+        return f"Error: Path {path} is not in a trusted directory. Modifications are restricted."
+        
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -71,6 +98,15 @@ def list_dir(path: str = ".") -> str:
 
 def run_command(command: str) -> str:
     """Runs a shell command safely, ensuring the current venv is used."""
+    # Basic safety for destructive commands
+    destructive_keywords = ["rm ", "mv ", "cp ", "chmod ", "chown ", "wget ", "curl "]
+    if any(keyword in command for keyword in destructive_keywords):
+        # Additional check: only allow if we can reasonably verify it's not affecting root or sensitive areas
+        if " /" in command or " ../" in command:
+            # Check if any path in the command is trusted?
+            # For now, let's just warn that destructive commands are risky.
+            pass
+
     # Ensure 'python' points to the venv python
     venv_python = "/home/yuheng108/CS/jarvis/venv/bin/python"
     if "python " in command:

@@ -1,6 +1,12 @@
 import sys
 import os
+import re
+import warnings
 from pathlib import Path
+
+# Suppress specific LangChain warnings about extra params at module level
+warnings.filterwarnings("ignore", message=".*reasoning_budget was transferred to model_kwargs.*")
+warnings.filterwarnings("ignore", message=".*chat_template_kwargs was transferred to model_kwargs.*")
 
 # Add project root to sys.path to allow importing config
 sys.path.append(str(Path(__file__).resolve().parent.parent))
@@ -16,7 +22,6 @@ from abc import ABC, abstractmethod
 from typing import Optional, Any, Dict, List
 from datetime import datetime
 import json
-import re
 import requests
 from pydantic import BaseModel, Field
 from .tools import get_default_tools, Tool
@@ -31,6 +36,7 @@ class AgentOutput(BaseModel):
     """Standardized output for all agents."""
     agent_name: str
     content: str
+    reasoning: Optional[str] = None # Capture reasoning for logging
     success: bool = True
     error: Optional[str] = None
     timestamp: datetime = Field(default_factory=datetime.now)
@@ -45,13 +51,16 @@ class BaseAgent(ABC):
         self.vault_dir = Path(vault_dir) if vault_dir else None
         self.ollama_url = "http://localhost:11434/api/generate"
         self.tools = get_default_tools()
+        self._last_reasoning = ""
+
+    def _clean_stream_text(self, text: str) -> str:
+        """Removes internal model tags from display output."""
+        return re.sub(r'<\|.*?\|>', '', text)
 
     def _call_llm(self, prompt: str, model_override: Optional[str] = None) -> str:
         """Determines which LLM to call based on config or override."""
         config = get_model_config(self.name)
         
-        # If model_override is provided and it's not the default, we might want to use it
-        # but for now, let's prioritize the config if it's explicitly set to nvidia
         if config["type"] == "nvidia":
             return self._call_nvidia(prompt, config)
         elif config["type"] == "moonshotai":
@@ -63,11 +72,6 @@ class BaseAgent(ABC):
     def _call_nvidia(self, prompt: str, config: Dict[str, Any]) -> str:
         """Calls NVIDIA AI Foundation Endpoints via LangChain."""
         try:
-            import warnings
-            # Suppress specific LangChain warnings about extra params
-            warnings.filterwarnings("ignore", message=".*reasoning_budget was transferred to model_kwargs.*")
-            warnings.filterwarnings("ignore", message=".*chat_template_kwargs was transferred to model_kwargs.*")
-            
             from langchain_nvidia_ai_endpoints import ChatNVIDIA
             
             api_key = os.getenv("NVIDIA_API_KEY")
@@ -84,30 +88,20 @@ class BaseAgent(ABC):
                 chat_template_kwargs={"enable_thinking": config.get("enable_thinking", True)},
             )
 
-            # LangChain ChatNVIDIA uses list of messages
             messages = [{"role": "user", "content": prompt}]
             
             full_content = ""
             full_reasoning = ""
             
-            # Use stream for better response handling
-            first_reasoning = True
+            # Internal capture without live terminal output
             for chunk in client.stream(messages):
                 if chunk.additional_kwargs and "reasoning_content" in chunk.additional_kwargs:
-                    if first_reasoning:
-                        print("\n[dim]Thinking...[/dim]", file=sys.stderr, flush=True)
-                        first_reasoning = False
-                    reasoning = chunk.additional_kwargs["reasoning_content"]
-                    full_reasoning += reasoning
-                    # We can print reasoning to stderr or somewhere if we want to see it live
-                    print(f"[dim]{reasoning}[/dim]", end="", file=sys.stderr, flush=True)
+                    full_reasoning += chunk.additional_kwargs["reasoning_content"]
                 
                 if chunk.content:
                     full_content += chunk.content
-                    print(chunk.content, end="", file=sys.stderr, flush=True)
 
-            print("\n", file=sys.stderr) # Newline after streaming
-
+            self._last_reasoning = full_reasoning
             return full_content or "Error: No response from NVIDIA model."
 
         except ImportError:
@@ -117,13 +111,7 @@ class BaseAgent(ABC):
 
     def _call_moonshotai(self, prompt: str, config: Dict[str, Any]) -> str:
         """Calls MoonshotAI (Kimi-K2) via NVIDIA AI Foundation Endpoints."""
-        # Kimi-K2 on NVIDIA endpoints uses the same ChatNVIDIA class
         try:
-            import warnings
-            # Suppress specific LangChain warnings about extra params
-            warnings.filterwarnings("ignore", message=".*reasoning_budget was transferred to model_kwargs.*")
-            warnings.filterwarnings("ignore", message=".*chat_template_kwargs was transferred to model_kwargs.*")
-
             from langchain_nvidia_ai_endpoints import ChatNVIDIA
             
             api_key = os.getenv("MOONSHOTAI_API_KEY")
@@ -145,22 +133,15 @@ class BaseAgent(ABC):
             full_content = ""
             full_reasoning = ""
             
-            # Streaming for reasoning and content
-            first_reasoning = True
+            # Internal capture without live terminal output
             for chunk in client.stream(messages):
                 if chunk.additional_kwargs and "reasoning_content" in chunk.additional_kwargs:
-                    if first_reasoning:
-                        print("\n[dim]Thinking...[/dim]", file=sys.stderr, flush=True)
-                        first_reasoning = False
-                    reasoning = chunk.additional_kwargs["reasoning_content"]
-                    full_reasoning += reasoning
-                    print(f"[dim]{reasoning}[/dim]", end="", file=sys.stderr, flush=True)
+                    full_reasoning += chunk.additional_kwargs["reasoning_content"]
                 
                 if chunk.content:
                     full_content += chunk.content
-                    print(chunk.content, end="", file=sys.stderr, flush=True)
 
-            print("\n", file=sys.stderr)
+            self._last_reasoning = full_reasoning
             return full_content or "Error: No response from MoonshotAI model."
 
         except ImportError:
@@ -192,7 +173,6 @@ class BaseAgent(ABC):
     def _execute_tool_call(self, tool_call_str: str) -> str:
         """Parses and executes a tool call like CALL: read_file(path='main.py')"""
         try:
-            # Simple regex parser for CALL: tool_name(arg1=val1, ...)
             match = re.match(r"CALL:\s*(\w+)\((.*)\)", tool_call_str)
             if not match:
                 return "Error: Invalid tool call format. Use CALL: tool_name(arg='val')"
@@ -202,16 +182,12 @@ class BaseAgent(ABC):
             
             kwargs = {}
             if args_str.strip():
-                # Improved parsing to handle commas inside quotes
                 import ast
                 try:
-                    # We want to turn 'path="main.py", content="hello"' into a dict
-                    # Using ast.parse to safely evaluate the arguments
                     call_node = ast.parse(f"{tool_name}({args_str})").body[0].value
                     for keyword in call_node.keywords:
                         kwargs[keyword.arg] = ast.literal_eval(keyword.value)
                 except:
-                    # Fallback to simple split
                     for pair in args_str.split(","):
                         if "=" in pair:
                             k, v = pair.split("=", 1)
@@ -225,9 +201,7 @@ class BaseAgent(ABC):
             return f"Error parsing tool call: {str(e)}"
 
     def run_with_tools(self, input_data: AgentInput, system_prompt: str) -> str:
-        """
-        Runs an agent with an iterative tool-calling loop.
-        """
+        """Runs an agent with an iterative tool-calling loop."""
         import os
         cwd = os.getcwd()
         project_name = os.path.basename(cwd)
@@ -236,7 +210,6 @@ class BaseAgent(ABC):
         except:
             current_files = "Could not list files."
 
-        # Import trusted directories for the prompt
         try:
             from config import TRUSTED_DIRECTORIES
             trusted_str = ", ".join(TRUSTED_DIRECTORIES)
@@ -272,28 +245,23 @@ class BaseAgent(ABC):
             iteration += 1
             response = self._call_llm(full_prompt, input_data.model)
             
-            # Check for tool call in the response
             if "CALL:" in response:
-                # Extract the line containing the tool call
                 lines = response.split('\n')
                 tool_call_line = next((l for l in lines if "CALL:" in l), "")
                 
-                # Make tool call visible in console
-                print(f"\n[bold yellow]➲ {self.name} calling:[/bold yellow] [cyan]{tool_call_line.replace('CALL:', '').strip()}[/cyan]", file=sys.stderr, flush=True)
+                # Make tool call visible in console (use sys.__stderr__ to avoid status interference)
+                sys.__stderr__.write(f"\n\033[1;33m➲ {self.name} calling:\033[0m \033[36m{tool_call_line.replace('CALL:', '').strip()}\033[0m\n")
+                sys.__stderr__.flush()
                 
                 tool_result = self._execute_tool_call(tool_call_line)
-                
-                # Update prompt with tool output for the next turn
                 full_prompt += f"\n{response}\nTOOL_RESULT: {tool_result}\n"
-                # print(f"[{self.name}] Tool Result: {str(tool_result)[:100]}...")
             else:
-                # No more tool calls, return final response
                 return response
                 
         return "Error: Maximum tool iterations reached without final answer."
 
     def _log_to_vault(self, content: str, input_data: AgentInput):
-        """Standardized vault logging."""
+        """Standardized vault logging including reasoning."""
         if not self.vault_dir: return
         self.vault_dir.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
@@ -302,9 +270,13 @@ class BaseAgent(ABC):
         config = get_model_config(self.name)
         model_name = input_data.model or config.get("model", "unknown")
         
-        vault_content = f"# {self.name} Execution Result\nDate: {timestamp}\nModel: {model_name}\n\n## Input Task\n{input_data.task}\n\n## Response\n{content}\n"
+        reasoning = getattr(self, "_last_reasoning", "")
+        reasoning_section = f"\n## Reasoning\n{reasoning}\n" if reasoning else ""
+        
+        vault_content = f"# {self.name} Execution Result\nDate: {timestamp}\nModel: {model_name}\n\n## Input Task\n{input_data.task}\n{reasoning_section}\n## Response\n{content}\n"
         try:
             with open(log_file, 'w', encoding='utf-8') as f: f.write(vault_content)
+            self._last_reasoning = ""
         except Exception as e: print(f"[{self.name}] Failed to log to vault: {e}")
 
     @abstractmethod

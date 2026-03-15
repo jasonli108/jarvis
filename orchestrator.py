@@ -16,7 +16,7 @@ from rich.table import Table
 from rich.live import Live
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.text import Text
-from rich.indent import Padding
+from rich.padding import Padding
 from rich import print as rprint
 
 # Add current dir to sys.path to allow imports
@@ -324,7 +324,6 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
                         preview += "\n[dim]... (truncated)[/dim]"
                     
                     # Use Text() to prevent MarkupError if model output contains brackets
-                    from rich.indent import Padding
                     console.print(Padding(Text(preview, style="italic"), (0, 4)))
                 
                 status.start()

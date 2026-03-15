@@ -54,14 +54,24 @@ class BaseAgent(ABC):
         self.ollama_url = "http://localhost:11434/api/generate"
         self.tools = get_default_tools()
         self._last_reasoning = ""
+        self._last_tool_call = "" # Loop detection
 
     def _clean_content(self, text: str) -> str:
         """Removes internal model tags and tool call markers from display output."""
         # Remove tags like <|...|>
         text = re.sub(r'<\|.*?\|>', '', text)
-        # Remove tool call lines if they accidentally leaked into final response
+        # Remove tool call lines
         text = re.sub(r'CALL:.*?\n', '', text)
         return text.strip()
+
+    def _extract_tool_call(self, text: str) -> Optional[str]:
+        """Robustly extracts a SINGLE tool call from LLM response."""
+        # Look for first occurrence of CALL: tool_name(...)
+        # We use a non-greedy match for arguments to avoid grabbing too much
+        match = re.search(r"CALL:\s*(\w+)\((.*?)\)", text)
+        if match:
+            return match.group(0)
+        return None
 
     def _call_llm(self, prompt: str, model_override: Optional[str] = None) -> str:
         """Determines which LLM to call based on config or override."""
@@ -95,21 +105,17 @@ class BaseAgent(ABC):
             )
 
             messages = [{"role": "user", "content": prompt}]
-            
             full_content = ""
             full_reasoning = ""
             
-            # Internal capture without live terminal output
             for chunk in client.stream(messages):
                 if chunk.additional_kwargs and "reasoning_content" in chunk.additional_kwargs:
                     full_reasoning += chunk.additional_kwargs["reasoning_content"]
-                
                 if chunk.content:
                     full_content += chunk.content
 
             self._last_reasoning = full_reasoning
             return full_content or "Error: No response from NVIDIA model."
-
         except ImportError:
             return "Error: langchain_nvidia_ai_endpoints not installed."
         except Exception as e:
@@ -135,21 +141,17 @@ class BaseAgent(ABC):
             )
 
             messages = [{"role": "user", "content": prompt}]
-            
             full_content = ""
             full_reasoning = ""
             
-            # Internal capture without live terminal output
             for chunk in client.stream(messages):
                 if chunk.additional_kwargs and "reasoning_content" in chunk.additional_kwargs:
                     full_reasoning += chunk.additional_kwargs["reasoning_content"]
-                
                 if chunk.content:
                     full_content += chunk.content
 
             self._last_reasoning = full_reasoning
             return full_content or "Error: No response from MoonshotAI model."
-
         except ImportError:
             return "Error: langchain_nvidia_ai_endpoints not installed."
         except Exception as e:
@@ -161,11 +163,7 @@ class BaseAgent(ABC):
             "model": model, 
             "prompt": prompt, 
             "stream": False,
-            "options": {
-                "num_ctx": 8192,
-                "num_predict": 4096,
-                "temperature": 0.1
-            }
+            "options": {"num_ctx": 8192, "num_predict": 4096, "temperature": 0.1}
         }
         try:
             response = requests.post(self.ollama_url, json=payload, timeout=120)
@@ -240,28 +238,41 @@ class BaseAgent(ABC):
         INSTRUCTIONS:
         1. Use tools to gather information before answering.
         2. To use a tool, output exactly: CALL: tool_name(arg='val')
-        3. If a tool fails (e.g. File Not Found), do NOT repeat the same call. Try listing the directory first.
-        4. When you have enough info, provide your final response WITHOUT the 'CALL:' prefix.
+        3. DO NOT output multiple tool calls in one turn.
+        4. If a tool fails (e.g. File Not Found), do NOT repeat the same call. Try listing the directory first.
+        5. When you have enough info, provide your final response WITHOUT the 'CALL:' prefix.
         """
         
-        max_iterations = 5
+        max_iterations = 10
         iteration = 0
+        self._last_tool_call = "" # Reset for new run
         
         while iteration < max_iterations:
             iteration += 1
             response = self._call_llm(full_prompt, input_data.model)
             
-            if "CALL:" in response:
-                lines = response.split('\n')
-                tool_call_line = next((l for l in lines if "CALL:" in l), "")
+            tool_call = self._extract_tool_call(response)
+            
+            if tool_call:
+                # Loop detection: Prevent repeating the exact same call
+                if tool_call == self._last_tool_call:
+                    full_prompt += f"\nERROR: You just called '{tool_call}'. DO NOT repeat the same call. If the tool failed, try a different approach or provide a final response.\n"
+                    continue
                 
-                # Make tool call visible in console (use sys.__stderr__ to avoid status interference)
-                sys.__stderr__.write(f"\n\033[1;33m➲ {self.name} calling:\033[0m \033[36m{tool_call_line.replace('CALL:', '').strip()}\033[0m\n")
+                self._last_tool_call = tool_call
+                
+                # Make tool call visible in console (clean name for display)
+                call_display = tool_call.replace('CALL:', '').strip()
+                if len(call_display) > 100: call_display = call_display[:100] + "..."
+                sys.__stderr__.write(f"\n\033[1;33m➲ {self.name} calling:\033[0m \033[36m{call_display}\033[0m\n")
                 sys.__stderr__.flush()
                 
-                tool_result = self._execute_tool_call(tool_call_line)
+                tool_result = self._execute_tool_call(tool_call)
+                
+                # Update prompt with tool output for the next turn
                 full_prompt += f"\n{response}\nTOOL_RESULT: {tool_result}\n"
             else:
+                # No more tool calls, return final response
                 return self._clean_content(response)
                 
         return "Error: Maximum tool iterations reached without final answer."

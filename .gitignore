@@ -4,3 +4,6 @@ jarvis_orchestrator.egg-info/
 venv/
 *.egg-info/
 db/
+__pycache__/
+*.py[cod]
+*$py.class

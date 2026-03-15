@@ -4,9 +4,11 @@ import re
 import warnings
 from pathlib import Path
 
-# Suppress specific LangChain warnings about extra params at module level
-warnings.filterwarnings("ignore", message=".*reasoning_budget was transferred to model_kwargs.*")
-warnings.filterwarnings("ignore", message=".*chat_template_kwargs was transferred to model_kwargs.*")
+# Aggressively suppress specific LangChain and NVIDIA warnings
+warnings.filterwarnings("ignore", category=UserWarning, module="langchain_nvidia_ai_endpoints")
+warnings.filterwarnings("ignore", message=".*reasoning_budget.*")
+warnings.filterwarnings("ignore", message=".*chat_template_kwargs.*")
+warnings.filterwarnings("ignore", message=".*Found .* in available_models, but type is unknown.*")
 
 # Add project root to sys.path to allow importing config
 sys.path.append(str(Path(__file__).resolve().parent.parent))
@@ -53,9 +55,13 @@ class BaseAgent(ABC):
         self.tools = get_default_tools()
         self._last_reasoning = ""
 
-    def _clean_stream_text(self, text: str) -> str:
-        """Removes internal model tags from display output."""
-        return re.sub(r'<\|.*?\|>', '', text)
+    def _clean_content(self, text: str) -> str:
+        """Removes internal model tags and tool call markers from display output."""
+        # Remove tags like <|...|>
+        text = re.sub(r'<\|.*?\|>', '', text)
+        # Remove tool call lines if they accidentally leaked into final response
+        text = re.sub(r'CALL:.*?\n', '', text)
+        return text.strip()
 
     def _call_llm(self, prompt: str, model_override: Optional[str] = None) -> str:
         """Determines which LLM to call based on config or override."""
@@ -256,7 +262,7 @@ class BaseAgent(ABC):
                 tool_result = self._execute_tool_call(tool_call_line)
                 full_prompt += f"\n{response}\nTOOL_RESULT: {tool_result}\n"
             else:
-                return response
+                return self._clean_content(response)
                 
         return "Error: Maximum tool iterations reached without final answer."
 

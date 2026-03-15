@@ -29,9 +29,9 @@ class ExtractorAgent(BaseAgent):
         self._log_to_vault(response, input_data)
         
         if response.startswith("Error"):
-            return AgentOutput(agent_name=self.name, content=response, success=False, error=response)
+            return AgentOutput(agent_name=self.name, content=self._clean_content(response), success=False, error=response)
             
-        return AgentOutput(agent_name=self.name, content=response)
+        return AgentOutput(agent_name=self.name, content=self._clean_content(response))
 
 def run(task, model="llama3.2:latest"):
     """Compatibility wrapper for the original orchestrator."""

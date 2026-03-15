@@ -15,6 +15,8 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.live import Live
 from rich.progress import Progress, SpinnerColumn, TextColumn
+from rich.text import Text
+from rich.indent import Padding
 from rich import print as rprint
 
 # Add current dir to sys.path to allow imports
@@ -51,7 +53,7 @@ def check_directory_safety():
             break
     
     if not is_trusted:
-        console.print(Panel.fit(f"[bold red]SAFETY ALERT:[/bold red] The current directory [yellow]{cwd}[/yellow] is NOT in the trusted list.", border_style="red"))
+        console.print(Panel(f"[bold red]SAFETY ALERT:[/bold red] The current directory [yellow]{cwd}[/yellow] is NOT in the trusted list.", border_style="red", expand=True))
         confirm = typer.confirm("Do you want to trust this directory for this session? (Agents will have write access)")
         if confirm:
             TRUSTED_DIRECTORIES.append(cwd)
@@ -245,7 +247,7 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
     orchestrator.discover_agents()
     state = SessionState(user_prompt=task)
 
-    console.print(Panel.fit(f"[bold blue]Jarvis Orchestrator[/bold blue]\n[italic]Task: {task}[/italic]", border_style="blue"))
+    console.print(Panel(f"[bold blue]Jarvis Orchestrator[/bold blue]\n[italic]Task: {task}[/italic]", border_style="blue", expand=True))
 
     with console.status("[bold green]Thinking...") as status:
         # Phase 1: Planning
@@ -261,7 +263,8 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
         state.master_plan = plan_output.content
         
         status.stop()
-        console.print(Panel.fit(state.master_plan, title="[bold green]Technical Strategy[/bold green]", border_style="green"))
+        # Use Text() to prevent MarkupError from brackets in model output
+        console.print(Panel(Text(state.master_plan), title="[bold green]Technical Strategy[/bold green]", border_style="green", expand=True))
         status.start()
 
         # Phase 2: Execution
@@ -303,10 +306,27 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
                 state.history.append({"agent": next_agent, "result": result.content})
                 
                 status.stop()
-                # Clean up summary: remove excessive newlines and limit to 500 chars
-                clean_content = result.content.strip().replace("\n", " ")
-                summary = (clean_content[:500] + "...") if len(clean_content) > 500 else clean_content
-                console.print(f"[bold blue]✓ {next_agent}[/bold blue]: [italic]{summary}[/italic]")
+                # 3. Handle sophisticated summary display
+                # Check for generated files (common in Creator/Coder)
+                files = re.findall(r'##? ([\w\.-]+)\n', result.content)
+                
+                console.print(f"[bold blue]✓ {next_agent}[/bold blue]:")
+                if files:
+                    for f in files[:5]: # Show first 5 files
+                        console.print(f"  [yellow]➲[/yellow] [cyan]{f}[/cyan]")
+                    if len(files) > 5:
+                        console.print(f"  [dim]... and {len(files)-5} more files.[/dim]")
+                else:
+                    # Clean up text preview: keep some structure but limit size
+                    lines = result.content.strip().split("\n")
+                    preview = "\n".join(lines[:3]) # Show first 3 lines
+                    if len(lines) > 3 or len(result.content) > 300:
+                        preview += "\n[dim]... (truncated)[/dim]"
+                    
+                    # Use Text() to prevent MarkupError if model output contains brackets
+                    from rich.indent import Padding
+                    console.print(Padding(Text(preview, style="italic"), (0, 4)))
+                
                 status.start()
                 
             except Exception as e:

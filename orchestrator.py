@@ -41,6 +41,24 @@ app = typer.Typer(help="Jarvis: A Multi-Agent Orchestrator inspired by OpenClaw.
 HISTORY_FILE = Path.home() / ".jarvis_history"
 session = PromptSession(history=FileHistory(str(HISTORY_FILE)))
 
+def check_directory_safety():
+    """Checks if the current directory is trusted and prompts if not."""
+    cwd = os.getcwd()
+    is_trusted = False
+    for td in TRUSTED_DIRECTORIES:
+        if cwd.startswith(os.path.abspath(td)):
+            is_trusted = True
+            break
+    
+    if not is_trusted:
+        console.print(Panel(f"[bold red]SAFETY ALERT:[/bold red] The current directory [yellow]{cwd}[/yellow] is NOT in the trusted list.", border_style="red"))
+        confirm = typer.confirm("Do you want to trust this directory for this session? (Agents will have write access)")
+        if confirm:
+            TRUSTED_DIRECTORIES.append(cwd)
+            console.print("[green]✓ Directory trusted for this session.[/green]")
+        else:
+            console.print("[yellow]! Proceeding in READ-ONLY mode for this directory.[/yellow]")
+
 class SessionState(BaseModel):
     user_prompt: str
     master_plan: str = ""
@@ -199,6 +217,7 @@ def main(ctx: typer.Context):
     If no command is provided, starts an interactive chat.
     """
     if ctx.invoked_subcommand is None:
+        check_directory_safety() # Trigger safety check here
         console.print(Panel.fit("[bold blue]Jarvis Interactive Mode[/bold blue]\n[dim]Features: Up/Down for history, Ctrl+D to exit[/dim]", border_style="blue"))
         while True:
             try:
@@ -219,23 +238,6 @@ def main(ctx: typer.Context):
 @app.command()
 def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarvis to perform")):
     """Start a Jarvis session. Prompts for task if not provided."""
-    # Safety Check: Is the current directory trusted?
-    cwd = os.getcwd()
-    is_trusted = False
-    for td in TRUSTED_DIRECTORIES:
-        if cwd.startswith(os.path.abspath(td)):
-            is_trusted = True
-            break
-    
-    if not is_trusted:
-        console.print(Panel(f"[bold red]SAFETY ALERT:[/bold red] The current directory [yellow]{cwd}[/yellow] is NOT in the trusted list.", border_style="red"))
-        confirm = typer.confirm("Do you want to trust this directory for this session? (Agents will have write access)")
-        if confirm:
-            TRUSTED_DIRECTORIES.append(cwd)
-            console.print("[green]✓ Directory trusted for this session.[/green]")
-        else:
-            console.print("[yellow]! Proceeding in READ-ONLY mode for this directory.[/yellow]")
-
     if task is None:
         task = typer.prompt("What is the task for this session?")
         

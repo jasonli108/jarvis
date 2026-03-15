@@ -126,20 +126,48 @@ class JarvisOrchestrator:
 
     def _extract_json(self, text: str) -> Optional[Dict[str, Any]]:
         """Robustly extracts JSON from text, even if wrapped in markdown or filler."""
+        if not text:
+            return None
+            
         try:
             # 1. Try to find content between triple backticks
             md_match = re.search(r'```json\s*(.*?)\s*```', text, re.DOTALL)
             if md_match:
-                return json.loads(md_match.group(1))
+                content = md_match.group(1).strip()
+            else:
+                # 2. Try the first { to the last }
+                json_match = re.search(r'(\{.*\})', text, re.DOTALL)
+                if json_match:
+                    content = json_match.group(1).strip()
+                else:
+                    content = text.strip()
             
-            # 2. Try the first { to the last }
-            json_match = re.search(r'(\{.*\})', text, re.DOTALL)
-            if json_match:
-                return json.loads(json_match.group(1))
-            
-            # 3. Direct load
-            return json.loads(text)
-        except Exception:
+            # 3. Pre-processing for common LLM JSON errors
+            # Handle unescaped newlines in strings
+            # This is tricky, but we can try to find newlines that are NOT followed by a quote or bracket
+            # For now, let's just try to load it normally first
+            try:
+                return json.loads(content)
+            except json.JSONDecodeError:
+                # Attempt basic repair for unescaped newlines in large strings
+                # Replace literal newlines inside what looks like a JSON string
+                # This is a heuristic: replace newlines that are between quotes
+                fixed_content = ""
+                in_string = False
+                for i, char in enumerate(content):
+                    if char == '"' and (i == 0 or content[i-1] != '\\'):
+                        in_string = not in_string
+                    if char == '\n' and in_string:
+                        fixed_content += '\\n'
+                    else:
+                        fixed_content += char
+                
+                # Try loading again with fixed newlines and removing trailing commas
+                fixed_content = re.sub(r',\s*([\]}])', r'\1', fixed_content)
+                return json.loads(fixed_content)
+
+        except Exception as e:
+            # console.print(f"[dim red]JSON Extraction failed: {e}[/dim red]")
             return None
 
     def log_session(self, state: SessionState):

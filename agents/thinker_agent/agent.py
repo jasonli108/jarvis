@@ -51,25 +51,30 @@ class ThinkerAgent(BaseAgent):
         agents = input_data.context.get("available_agents", "thinker_agent, coder_agent, researcher_agent, librarian_agent, extractor_agent, creator_agent, validator_agent")
         
         return f"""
-        You are the Routing Logic. Decide the NEXT step based on the history.
+        You are the Routing Logic. Decide the NEXT step based on the execution history.
         
         User Goal: {input_data.task}
         Available Agents: {agents}
+        
         Execution History:
         {history}
         
         CRITICAL RULES:
-        1. If the goal is not met, pick an agent from the list.
-        2. If you need to explore a path (like ~/CS/pidog), call 'researcher_agent'.
-        3. If the task is finished, return "finish".
-        4. You MUST respond with ONLY a JSON object. No preamble, no explanation outside JSON.
+        1. If the goal is not met, pick the most appropriate agent from the list.
+        2. If you need to explore a file path or find where a project is, call 'researcher_agent'.
+        3. If the task is finished (all steps complete), return "finish".
+        4. You MUST respond with ONLY a JSON object wrapped in triple backticks: ```json ... ```
+        5. DO NOT provide any preamble or commentary outside the JSON block.
+        6. Ensure the JSON is properly escaped, especially newlines in long strings.
         
         REQUIRED FORMAT:
+        ```json
         {{
             "next_agent": "agent_name",
-            "task_for_agent": "specific instructions",
-            "reason": "why?"
+            "task_for_agent": "specific technical instructions",
+            "reason": "short explanation of why this agent was chosen"
         }}
+        ```
         """
 
 def run(task, model="llama3.2:latest"):

@@ -24,6 +24,12 @@ from agents.base_agent import AgentInput, AgentOutput
 from agents.thinker_agent.agent import ThinkerAgent
 from agents.memory_agent.agent import MemoryAgent
 
+# Safety: Import trusted directories
+try:
+    from config import TRUSTED_DIRECTORIES
+except ImportError:
+    TRUSTED_DIRECTORIES = []
+
 from prompt_toolkit import PromptSession
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
@@ -213,6 +219,23 @@ def main(ctx: typer.Context):
 @app.command()
 def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarvis to perform")):
     """Start a Jarvis session. Prompts for task if not provided."""
+    # Safety Check: Is the current directory trusted?
+    cwd = os.getcwd()
+    is_trusted = False
+    for td in TRUSTED_DIRECTORIES:
+        if cwd.startswith(os.path.abspath(td)):
+            is_trusted = True
+            break
+    
+    if not is_trusted:
+        console.print(Panel(f"[bold red]SAFETY ALERT:[/bold red] The current directory [yellow]{cwd}[/yellow] is NOT in the trusted list.", border_style="red"))
+        confirm = typer.confirm("Do you want to trust this directory for this session? (Agents will have write access)")
+        if confirm:
+            TRUSTED_DIRECTORIES.append(cwd)
+            console.print("[green]✓ Directory trusted for this session.[/green]")
+        else:
+            console.print("[yellow]! Proceeding in READ-ONLY mode for this directory.[/yellow]")
+
     if task is None:
         task = typer.prompt("What is the task for this session?")
         

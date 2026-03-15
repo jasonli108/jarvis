@@ -41,6 +41,12 @@ AGENT_MODELS = {
     "librarian": NVIDIA_CONFIG,
 }
 
+# Safety: Only allow modifications within these directories
+TRUSTED_DIRECTORIES = [
+    "/home/yuheng108/CS/jarvis",
+    "/home/yuheng108/myNotes/personal_notes",
+    "/tmp"
+]
 
 def get_model_config(agent_name: str):
     """Retrieves model configuration for a given agent name."""

@@ -14,12 +14,17 @@ dependencies = [
     "chromadb",
     "sentence-transformers",
     "typer",
-    "rich"
+    "rich",
+    "langchain",
+    "langchain-nvidia-ai-endpoints"
 ]
 
 [project.scripts]
 jarvis = "orchestrator:app"
 
+[tool.setuptools]
+py-modules = ["orchestrator"]
+
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["agents*", "orchestrator.py"]
+include = ["agents*"]

@@ -5,3 +5,6 @@ chromadb
 sentence-transformers
 typer
 rich
+prompt-toolkit
+langchain
+langchain-nvidia-ai-endpoints

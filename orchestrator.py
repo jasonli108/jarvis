@@ -24,8 +24,16 @@ from agents.base_agent import AgentInput, AgentOutput
 from agents.thinker_agent.agent import ThinkerAgent
 from agents.memory_agent.agent import MemoryAgent
 
+from prompt_toolkit import PromptSession
+from prompt_toolkit.history import FileHistory
+from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
+
 console = Console()
 app = typer.Typer(help="Jarvis: A Multi-Agent Orchestrator inspired by OpenClaw.")
+
+# Global session for history support
+HISTORY_FILE = Path.home() / ".jarvis_history"
+session = PromptSession(history=FileHistory(str(HISTORY_FILE)))
 
 class SessionState(BaseModel):
     user_prompt: str
@@ -116,6 +124,24 @@ class JarvisOrchestrator:
                 saved_files.append(str(filepath))
         return saved_files
 
+    def _extract_json(self, text: str) -> Optional[Dict[str, Any]]:
+        """Robustly extracts JSON from text, even if wrapped in markdown or filler."""
+        try:
+            # 1. Try to find content between triple backticks
+            md_match = re.search(r'```json\s*(.*?)\s*```', text, re.DOTALL)
+            if md_match:
+                return json.loads(md_match.group(1))
+            
+            # 2. Try the first { to the last }
+            json_match = re.search(r'(\{.*\})', text, re.DOTALL)
+            if json_match:
+                return json.loads(json_match.group(1))
+            
+            # 3. Direct load
+            return json.loads(text)
+        except Exception:
+            return None
+
     def log_session(self, state: SessionState):
         """Logs the entire session to a Markdown file in the Obsidian vault."""
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
@@ -139,13 +165,22 @@ def main(ctx: typer.Context):
     If no command is provided, starts an interactive chat.
     """
     if ctx.invoked_subcommand is None:
-        console.print(Panel.fit("[bold blue]Jarvis Interactive Mode[/bold blue]", border_style="blue"))
+        console.print(Panel.fit("[bold blue]Jarvis Interactive Mode[/bold blue]\n[dim]Features: Up/Down for history, Ctrl+D to exit[/dim]", border_style="blue"))
         while True:
-            task = typer.prompt("What would you like Jarvis to do? (type 'exit' to quit)")
-            if task.lower() in ["exit", "quit"]:
+            try:
+                task = session.prompt(
+                    "jarvis > ",
+                    auto_suggest=AutoSuggestFromHistory(),
+                )
+                if task.lower() in ["exit", "quit"]:
+                    break
+                if task.strip():
+                    chat(task)
+            except KeyboardInterrupt:
+                continue
+            except EOFError:
                 break
-            if task.strip():
-                chat(task)
+        console.print("[bold yellow]Goodbye![/bold yellow]")
 
 @app.command()
 def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarvis to perform")):
@@ -197,11 +232,10 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
             ))
             
             try:
-                json_match = re.search(r'\{.*\}', route_output.content, re.DOTALL)
-                if not json_match:
-                    console.print(f"[bold red]Router Error:[/bold red] Model failed to provide JSON. Output: {route_output.content[:200]}...")
+                decision = orchestrator._extract_json(route_output.content)
+                if not decision:
+                    console.print(f"[bold red]Router Error:[/bold red] Model failed to provide valid JSON. Output: {route_output.content[:200]}...")
                     break
-                decision = json.loads(json_match.group())
                 
                 next_agent = decision.get("next_agent", "finish")
                 if next_agent.lower() == "finish":

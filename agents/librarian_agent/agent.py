@@ -108,7 +108,7 @@ class LibrarianAgent(BaseAgent):
         - Be concise.
         """
         
-        response = self._call_ollama(prompt, input_data.model)
+        response = self._call_llm(prompt, input_data.model)
         self._log_to_vault(response, input_data)
         
         if response.startswith("Error"):

@@ -25,7 +25,7 @@ class CreatorAgent(BaseAgent):
         Output only the generated content in markdown format. Use ## filename.md headers to separate multiple files.
         """
         
-        response = self._call_ollama(prompt, input_data.model)
+        response = self._call_llm(prompt, input_data.model)
         self._log_to_vault(response, input_data)
         
         if response.startswith("Error"):

@@ -25,7 +25,7 @@ class ValidatorAgent(BaseAgent):
         Output a brief report on whether the work is correct and if any changes are needed.
         """
         
-        response = self._call_ollama(prompt, input_data.model)
+        response = self._call_llm(prompt, input_data.model)
         self._log_to_vault(response, input_data)
         
         if response.startswith("Error"):

@@ -1,1 +1,6 @@
 workspace
+jarvis_orchestrator.egg-info/
+.env
+venv/
+*.egg-info/
+db/

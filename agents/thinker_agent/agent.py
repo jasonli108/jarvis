@@ -22,7 +22,7 @@ class ThinkerAgent(BaseAgent):
         else:
             prompt = self._get_planning_prompt(input_data)
             
-        response = self._call_ollama(prompt, input_data.model)
+        response = self._call_llm(prompt, input_data.model)
         self._log_to_vault(response, input_data)
         
         if response.startswith("Error"):

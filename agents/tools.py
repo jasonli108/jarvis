@@ -29,21 +29,27 @@ def _normalize_path(path: str) -> str:
     path = path.replace("/Users/Researcher/Documents/Obsidian/Vaults/Jarvis", "/home/yuheng108/myNotes/personal_notes")
     return path
 
-def read_file(path: str, start_line: int = 1, end_line: int = None) -> str:
+def read_file(path: str, start_line: Any = 1, end_line: Any = None) -> str:
     """Reads a file, optionally within a line range."""
     path = _normalize_path(path)
     p = Path(path)
     if not p.exists(): return f"Error: File {path} does not exist."
     try:
+        # Cast to int to prevent "str - int" errors from LLM input
+        start = int(start_line)
         with open(p, 'r', encoding='utf-8') as f:
             lines = f.readlines()
-            if end_line is None: end_line = len(lines)
-            return "".join(lines[start_line-1:end_line])
+            if end_line is None or str(end_line).lower() == 'none':
+                end = len(lines)
+            else:
+                end = int(end_line)
+            return "".join(lines[start-1:end])
     except Exception as e:
-        return str(e)
+        return f"Error reading file: {str(e)}"
 
 def write_file(path: str, content: str) -> str:
     """Writes or overwrites a file."""
+    path = _normalize_path(path)
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -57,17 +63,24 @@ def list_dir(path: str = ".") -> str:
     """Lists files in a directory."""
     path = _normalize_path(path)
     try:
+        # Use absolute path if listing home/jarvis to be safe
         files = os.listdir(path)
         return "\n".join(files)
     except Exception as e:
         return str(e)
 
 def run_command(command: str) -> str:
-    """Runs a shell command safely."""
-    # Note: In a production Jarvis, we'd add more safety checks here.
+    """Runs a shell command safely, ensuring the current venv is used."""
+    # Ensure 'python' points to the venv python
+    venv_python = "/home/yuheng108/CS/jarvis/venv/bin/python"
+    if "python " in command:
+        command = command.replace("python ", f"{venv_python} ")
+    elif command.strip() == "python":
+        command = venv_python
+
     try:
         result = subprocess.run(
-            command, shell=True, capture_output=True, text=True, timeout=30
+            command, shell=True, capture_output=True, text=True, timeout=60
         )
         output = result.stdout + result.stderr
         return output if output else "Command executed with no output."
@@ -83,6 +96,19 @@ def grep_search(pattern: str, path: str = ".") -> str:
     cmd = f"grep -rnE {shlex.quote(pattern)} {shlex.quote(path)}"
     return run_command(cmd)
 
+def find_files(pattern: str, path: str = ".") -> str:
+    """Finds files matching a glob pattern."""
+    path = _normalize_path(path)
+    try:
+        from pathlib import Path
+        root = Path(path)
+        matches = list(root.rglob(pattern))
+        if not matches:
+            return f"No files found matching '{pattern}' in {path}"
+        return "\n".join([str(m) for m in matches])
+    except Exception as e:
+        return str(e)
+
 # --- REGISTRY ---
 
 def get_default_tools() -> Dict[str, Tool]:
@@ -91,5 +117,6 @@ def get_default_tools() -> Dict[str, Tool]:
         "write_file": Tool("write_file", write_file, "Write content to a file. Args: path, content"),
         "list_dir": Tool("list_dir", list_dir, "List files in a directory. Args: path"),
         "run_command": Tool("run_command", run_command, "Run a shell command. Args: command"),
-        "grep_search": Tool("grep_search", grep_search, "Search for a pattern in files. Args: pattern, path")
+        "grep_search": Tool("grep_search", grep_search, "Search for a pattern in files. Args: pattern, path"),
+        "find_files": Tool("find_files", find_files, "Find files by name pattern. Args: pattern, path")
     }

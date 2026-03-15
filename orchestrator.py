@@ -51,7 +51,7 @@ def check_directory_safety():
             break
     
     if not is_trusted:
-        console.print(Panel(f"[bold red]SAFETY ALERT:[/bold red] The current directory [yellow]{cwd}[/yellow] is NOT in the trusted list.", border_style="red"))
+        console.print(Panel.fit(f"[bold red]SAFETY ALERT:[/bold red] The current directory [yellow]{cwd}[/yellow] is NOT in the trusted list.", border_style="red"))
         confirm = typer.confirm("Do you want to trust this directory for this session? (Agents will have write access)")
         if confirm:
             TRUSTED_DIRECTORIES.append(cwd)
@@ -261,7 +261,7 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
         state.master_plan = plan_output.content
         
         status.stop()
-        console.print(Panel(state.master_plan, title="[bold green]Technical Strategy[/bold green]", border_style="green"))
+        console.print(Panel.fit(state.master_plan, title="[bold green]Technical Strategy[/bold green]", border_style="green"))
         status.start()
 
         # Phase 2: Execution
@@ -303,7 +303,9 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
                 state.history.append({"agent": next_agent, "result": result.content})
                 
                 status.stop()
-                summary = result.content[:300].replace("\n", " ") + "..." if len(result.content) > 300 else result.content
+                # Clean up summary: remove excessive newlines and limit to 500 chars
+                clean_content = result.content.strip().replace("\n", " ")
+                summary = (clean_content[:500] + "...") if len(clean_content) > 500 else clean_content
                 console.print(f"[bold blue]✓ {next_agent}[/bold blue]: [italic]{summary}[/italic]")
                 status.start()
                 

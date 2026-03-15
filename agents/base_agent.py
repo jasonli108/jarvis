@@ -63,6 +63,11 @@ class BaseAgent(ABC):
     def _call_nvidia(self, prompt: str, config: Dict[str, Any]) -> str:
         """Calls NVIDIA AI Foundation Endpoints via LangChain."""
         try:
+            import warnings
+            # Suppress specific LangChain warnings about extra params
+            warnings.filterwarnings("ignore", message=".*reasoning_budget was transferred to model_kwargs.*")
+            warnings.filterwarnings("ignore", message=".*chat_template_kwargs was transferred to model_kwargs.*")
+            
             from langchain_nvidia_ai_endpoints import ChatNVIDIA
             
             api_key = os.getenv("NVIDIA_API_KEY")
@@ -86,12 +91,16 @@ class BaseAgent(ABC):
             full_reasoning = ""
             
             # Use stream for better response handling
+            first_reasoning = True
             for chunk in client.stream(messages):
                 if chunk.additional_kwargs and "reasoning_content" in chunk.additional_kwargs:
+                    if first_reasoning:
+                        print("\n[dim]Thinking...[/dim]", file=sys.stderr, flush=True)
+                        first_reasoning = False
                     reasoning = chunk.additional_kwargs["reasoning_content"]
                     full_reasoning += reasoning
                     # We can print reasoning to stderr or somewhere if we want to see it live
-                    print(reasoning, end="", file=sys.stderr, flush=True)
+                    print(f"[dim]{reasoning}[/dim]", end="", file=sys.stderr, flush=True)
                 
                 if chunk.content:
                     full_content += chunk.content
@@ -110,6 +119,11 @@ class BaseAgent(ABC):
         """Calls MoonshotAI (Kimi-K2) via NVIDIA AI Foundation Endpoints."""
         # Kimi-K2 on NVIDIA endpoints uses the same ChatNVIDIA class
         try:
+            import warnings
+            # Suppress specific LangChain warnings about extra params
+            warnings.filterwarnings("ignore", message=".*reasoning_budget was transferred to model_kwargs.*")
+            warnings.filterwarnings("ignore", message=".*chat_template_kwargs was transferred to model_kwargs.*")
+
             from langchain_nvidia_ai_endpoints import ChatNVIDIA
             
             api_key = os.getenv("MOONSHOTAI_API_KEY")
@@ -132,11 +146,15 @@ class BaseAgent(ABC):
             full_reasoning = ""
             
             # Streaming for reasoning and content
+            first_reasoning = True
             for chunk in client.stream(messages):
                 if chunk.additional_kwargs and "reasoning_content" in chunk.additional_kwargs:
+                    if first_reasoning:
+                        print("\n[dim]Thinking...[/dim]", file=sys.stderr, flush=True)
+                        first_reasoning = False
                     reasoning = chunk.additional_kwargs["reasoning_content"]
                     full_reasoning += reasoning
-                    print(reasoning, end="", file=sys.stderr, flush=True)
+                    print(f"[dim]{reasoning}[/dim]", end="", file=sys.stderr, flush=True)
                 
                 if chunk.content:
                     full_content += chunk.content
@@ -260,11 +278,14 @@ class BaseAgent(ABC):
                 lines = response.split('\n')
                 tool_call_line = next((l for l in lines if "CALL:" in l), "")
                 
+                # Make tool call visible in console
+                print(f"\n[bold yellow]➲ {self.name} calling:[/bold yellow] [cyan]{tool_call_line.replace('CALL:', '').strip()}[/cyan]", file=sys.stderr, flush=True)
+                
                 tool_result = self._execute_tool_call(tool_call_line)
                 
                 # Update prompt with tool output for the next turn
                 full_prompt += f"\n{response}\nTOOL_RESULT: {tool_result}\n"
-                print(f"[{self.name}] Tool Result: {str(tool_result)[:100]}...")
+                # print(f"[{self.name}] Tool Result: {str(tool_result)[:100]}...")
             else:
                 # No more tool calls, return final response
                 return response

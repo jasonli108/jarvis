@@ -34,7 +34,7 @@ AGENT_MODELS = {
     "jarvis": NVIDIA_CONFIG,
     "memory": NVIDIA_CONFIG,
     "coder": NVIDIA_CONFIG,
-    "researcher": NVIDIA_CONFIG,
+    "researcher": MOONSHOTAI_KIMI_K2_THINKING_CONFIG,
     "extractor": NVIDIA_CONFIG,
     "creator": NVIDIA_CONFIG,
     "validator": NVIDIA_CONFIG,

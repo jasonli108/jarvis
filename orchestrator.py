@@ -128,9 +128,9 @@ class JarvisOrchestrator:
             return AgentOutput(agent_name=agent_name, content=result_content)
 
     def save_workspace_files(self, history: List[Dict[str, Any]]):
-        """Saves code blocks to the workspace/ folder."""
-        workspace_dir = Path("workspace")
-        workspace_dir.mkdir(exist_ok=True)
+        """Saves code blocks to the /tmp/workspace/ folder."""
+        workspace_dir = Path("/tmp/workspace")
+        workspace_dir.mkdir(parents=True, exist_ok=True)
         saved_files = []
 
         for entry in history:
@@ -338,7 +338,7 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
     
     console.print("\n[bold green]Session Complete![/bold green]")
     if saved:
-        console.print(f"Files saved to workspace: [blue]{', '.join([os.path.basename(f) for f in saved])}[/blue]")
+        console.print(f"Files saved to /tmp/workspace: [blue]{', '.join([os.path.basename(f) for f in saved])}[/blue]")
     console.print(f"Session logged to: [blue]{log_path}[/blue]")
 
 @app.command()

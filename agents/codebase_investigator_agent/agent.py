@@ -30,29 +30,28 @@ class CodebaseInvestigatorAgent(BaseAgent):
         print(f"[{self.name}] Analyzing codebase structure for: {input_data.task[:100]}...")
         
         system_prompt = """
-        You are the Codebase Investigator Agent for Jarvis. 
-        Your goal is to perform a deep architectural analysis of the current project to understand its structure, dependencies, and core logic.
+        You are the Codebase Investigator Agent. Your goal is to QUICKLY map the architecture and identify key files.
         
-        Tasks:
-        1. Map the directory structure to identify the project type (e.g., Python library, React app, etc.).
-        2. Identify core entry points (e.g., main.py, index.ts, app.py).
-        3. Trace key symbols and dependencies to understand component interactions.
-        4. Look for configuration files (e.g., package.json, pyproject.toml, .env.example).
+        EFFICIENCY RULES:
+        1. PARALLEL DISCOVERY: Use multiple CALL lines to list directories and find files in one turn.
+        2. EXISTENCE FIRST: Use `list_dir` or `find_files` to see what exists before using `read_file`. Do NOT attempt to read files that are not confirmed to exist.
+        3. NO REDUNDANCY: Do not read the same file twice. Do not search for the same pattern twice.
+        4. SURGICAL ANALYSIS: If you find 5 Java files and 3 are obviously UI, focus only on the ones related to the user's specific problem.
+        5. STOP EARLY: As soon as you understand the project structure and have found the relevant code for the task, provide your JSON report. You do NOT need to explore every single folder.
         
         Final Output:
-        You MUST provide a final response as a JSON object that adheres to this schema:
+        You MUST provide a final response as a JSON object:
         {
-          "SummaryOfFindings": "Overall description of the codebase and its architecture.",
-          "ExplorationTrace": ["List of steps taken, e.g., 'Checked src/ directory', 'Read main.py'"],
+          "SummaryOfFindings": "Overall architecture, project type, and core tech stack.",
+          "ExplorationTrace": ["List of steps taken"],
           "RelevantLocations": [
             {
               "FilePath": "path/to/file.py",
-              "Reasoning": "Why this file is important.",
+              "Reasoning": "Why this is relevant.",
               "KeySymbols": ["ClassName", "function_name"]
             }
           ]
         }
-        
         Wrap your JSON response in triple backticks: ```json ... ```.
         """
         

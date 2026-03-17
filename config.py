@@ -14,7 +14,7 @@ NVIDIA_CONFIG = {
     "temperature": 1.0,
     "top_p": 0.95,
     "max_tokens": 16384,
-    "reasoning_budget": 16384,
+    "reasoning_budget": 8192,
     "enable_thinking": True,
 }
 
@@ -24,7 +24,7 @@ MOONSHOTAI_KIMI_K2_THINKING_CONFIG = {
     "temperature": 1.0,
     "top_p": 0.9,
     "max_tokens": 16384,
-    "reasoning_budget": 16384,
+    "reasoning_budget": 8192,
     "enable_thinking": True,
 }
 
@@ -58,6 +58,7 @@ AGENT_MODELS = {
     "creator": NVIDIA_CONFIG,
     "validator": NVIDIA_CONFIG,
     "librarian": NVIDIA_CONFIG,
+    "codebase_investigator": MOONSHOTAI_KIMI_K2_THINKING_CONFIG,
 }
 
 # Safety: Only allow modifications within these directories

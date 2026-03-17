@@ -162,17 +162,27 @@ class BaseAgent(ABC):
 
             messages = [{"role": "user", "content": prompt}]
             
-            # Use .invoke() instead of .stream() for thinking models as it's more stable
-            # for capturing both reasoning and final content.
-            response = client.invoke(messages)
-            
-            full_content = response.content if response.content else ""
+            full_content = ""
             full_reasoning = ""
             
-            if hasattr(response, 'additional_kwargs') and "reasoning_content" in response.additional_kwargs:
-                full_reasoning = response.additional_kwargs["reasoning_content"]
-
-            # Log reasoning to a local temp file for debugging
+            # Use streaming to keep connection alive and prevent 504 Gateway Timeout
+            for chunk in client.stream(messages):
+                # Handle reasoning content
+                if hasattr(chunk, 'additional_kwargs') and "reasoning_content" in chunk.additional_kwargs:
+                    full_reasoning += chunk.additional_kwargs["reasoning_content"]
+                
+                # Handle actual content (defensive)
+                if chunk.content:
+                    if isinstance(chunk.content, str):
+                        full_content += chunk.content
+                    elif isinstance(chunk.content, list):
+                        for part in chunk.content:
+                            if isinstance(part, dict) and 'text' in part:
+                                full_content += part['text']
+                            elif isinstance(part, str):
+                                full_content += part
+            
+            # Log reasoning for debugging
             if full_reasoning:
                 with open("/tmp/jarvis_reasoning.log", "a") as f:
                     f.write(f"\n--- {self.name} Reasoning ---\n{full_reasoning}\n")
@@ -207,17 +217,23 @@ class BaseAgent(ABC):
             )
 
             messages = [{"role": "user", "content": prompt}]
-            
-            # Use .invoke() for stability with thinking models
-            response = client.invoke(messages)
-            
-            full_content = response.content if response.content else ""
+            full_content = ""
             full_reasoning = ""
             
-            if hasattr(response, 'additional_kwargs') and "reasoning_content" in response.additional_kwargs:
-                full_reasoning = response.additional_kwargs["reasoning_content"]
+            for chunk in client.stream(messages):
+                if hasattr(chunk, 'additional_kwargs') and "reasoning_content" in chunk.additional_kwargs:
+                    full_reasoning += chunk.additional_kwargs["reasoning_content"]
+                
+                if chunk.content:
+                    if isinstance(chunk.content, str):
+                        full_content += chunk.content
+                    elif isinstance(chunk.content, list):
+                        for part in chunk.content:
+                            if isinstance(part, dict) and 'text' in part:
+                                full_content += part['text']
+                            elif isinstance(part, str):
+                                full_content += part
 
-            # Log reasoning to a local temp file for debugging
             if full_reasoning:
                 with open("/tmp/jarvis_reasoning.log", "a") as f:
                     f.write(f"\n--- {self.name} (Moonshot) Reasoning ---\n{full_reasoning}\n")

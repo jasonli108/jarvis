@@ -32,23 +32,27 @@ class ThinkerAgent(BaseAgent):
 
     def _get_planning_prompt(self, input_data: AgentInput) -> str:
         current_files = input_data.context.get("current_files", "Unknown")
+        history = input_data.context.get("history", "No history yet.")
         return f"""
-        You are the Technical Lead. Solve the user's request by analyzing the current codebase.
+        You are the Technical Lead. Solve the user's request by analyzing the current codebase and execution history.
         
         User Request: {input_data.task}
         ACTUAL FILES IN CURRENT DIRECTORY: {current_files}
         
-        Instructions:
-        1. FIRST, use 'researcher_agent' to map the codebase and understand the subject (e.g. if the user says 'inspect pidog', find where 'pidog' is).
-        2. SECOND, develop a strategy based on what is ACTUALLY found.
-        3. THIRD, verify all assumptions by reading files before proposing changes.
+        EXECUTION HISTORY (IMPORTANT):
+        {history}
         
-        Keep the strategy technical, dry, and grounded in the listed files.
+        Instructions:
+        1. FIRST, check the history. If this request (or a similar one) was previously refused for ethical or technical reasons, ADOPT that refusal in your strategy and explain why.
+        2. SECOND, use 'codebase_investigator_agent' to map the architecture and dependencies of the project.
+        3. THIRD, develop a technical strategy based on the investigator's report.
+        
+        Keep the strategy technical, dry, and grounded in the listed files and history.
         """
 
     def _get_routing_prompt(self, input_data: AgentInput) -> str:
         history = input_data.context.get("history", "No history yet.")
-        agents = input_data.context.get("available_agents", "thinker_agent, coder_agent, researcher_agent, librarian_agent, extractor_agent, creator_agent, validator_agent")
+        agents = input_data.context.get("available_agents", "thinker_agent, coder_agent, researcher_agent, librarian_agent, extractor_agent, creator_agent, validator_agent, codebase_investigator_agent")
         
         return f"""
         You are the Routing Logic. Decide the NEXT step based on the execution history.
@@ -61,11 +65,12 @@ class ThinkerAgent(BaseAgent):
         
         CRITICAL RULES:
         1. If the goal is not met, pick the most appropriate agent from the list.
-        2. If you need to explore a file path or find where a project is, call 'researcher_agent'.
-        3. If the task is finished (all steps complete), return "finish".
-        4. You MUST respond with ONLY a JSON object wrapped in triple backticks: ```json ... ```
-        5. DO NOT provide any preamble or commentary outside the JSON block.
-        6. Ensure the JSON is properly escaped, especially newlines in long strings.
+        2. If you need a deep architectural analysis of the project, call 'codebase_investigator_agent'.
+        3. If you need to explore a file path or find where a project is, call 'researcher_agent'.
+        4. If the task is finished (all steps complete), return "finish".
+        5. You MUST respond with ONLY a JSON object wrapped in triple backticks: ```json ... ```
+        6. DO NOT provide any preamble or commentary outside the JSON block.
+        7. Ensure the JSON is properly escaped, especially newlines in long strings.
         
         REQUIRED FORMAT:
         ```json

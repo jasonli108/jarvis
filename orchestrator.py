@@ -250,6 +250,9 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
     console.print(Panel(f"[bold blue]Jarvis Orchestrator[/bold blue]\n[italic]Task: {task}[/italic]", border_style="blue", expand=True))
 
     with console.status("[bold green]Thinking...") as status:
+        # 1. Get Compressed History from Memory (Token Efficient)
+        state.compressed_history = orchestrator.memory.get_compressed_context(task)
+
         # Phase 1: Planning
         try:
             current_files = ", ".join(os.listdir("."))
@@ -258,7 +261,11 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
             
         plan_output = orchestrator.router.run(AgentInput(
             task=task, 
-            context={"mode": "plan", "current_files": current_files}
+            context={
+                "mode": "plan", 
+                "current_files": current_files,
+                "history": state.compressed_history
+            }
         ))
         state.master_plan = plan_output.content
         
@@ -271,8 +278,9 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
         while not state.is_complete and state.step_count < state.max_steps:
             state.step_count += 1
             
-            # 1. Get Compressed History from Memory (Token Efficient)
-            state.compressed_history = orchestrator.memory.get_compressed_context(task)
+            # Update history in case something happened? (optional but safer)
+            # state.compressed_history = orchestrator.memory.get_compressed_context(task)
+            
             status.update(f"[bold yellow]Step {state.step_count}: Routing...")
             
             available_skills = ", ".join(orchestrator.agents.keys())
@@ -310,18 +318,25 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
                 # Check for generated files (common in Creator/Coder)
                 files = re.findall(r'##? ([\w\.-]+)\n', result.content)
                 
-                console.print(f"[bold blue]✓ {next_agent}[/bold blue]:")
-                if files:
-                    for f in files[:5]: # Show first 5 files
-                        console.print(f"  [yellow]➲[/yellow] [cyan]{f}[/cyan]")
-                    if len(files) > 5:
-                        console.print(f"  [dim]... and {len(files)-5} more files.[/dim]")
+                # Check for refusals or limitations
+                refusal_keywords = ["cannot", "will not", "can't", "impossible", "security violation", "unable to", "lack api", "no api access", "terms of service"]
+                is_refusal = any(kw.lower() in result.content.lower() for kw in refusal_keywords)
+                
+                if is_refusal:
+                    console.print(Panel(Text(result.content), title=f"[bold red]⚠️ {next_agent} Alert[/bold red]", border_style="red", expand=True))
                 else:
-                    # Clean up text preview: keep some structure but limit size
+                    console.print(f"[bold blue]✓ {next_agent}[/bold blue]:")
+                    if files:
+                        for f in files[:5]: # Show first 5 files
+                            console.print(f"  [yellow]➲[/yellow] [cyan]{f}[/cyan]")
+                        if len(files) > 5:
+                            console.print(f"  [dim]... and {len(files)-5} more files.[/dim]")
+                    
+                    # Show preview for all agents (including those that created files)
                     lines = result.content.strip().split("\n")
-                    preview = "\n".join(lines[:3]) # Show first 3 lines
-                    if len(lines) > 3 or len(result.content) > 300:
-                        preview += "\n[dim]... (truncated)[/dim]"
+                    preview = "\n".join(lines[:10]) # Show first 10 lines
+                    if len(lines) > 10 or len(result.content) > 1000:
+                        preview += f"\n[dim]... (truncated, full log in Obsidian)[/dim]"
                     
                     # Use Text() to prevent MarkupError if model output contains brackets
                     console.print(Padding(Text(preview, style="italic"), (0, 4)))

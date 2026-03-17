@@ -60,8 +60,9 @@ class BaseAgent(ABC):
         """Removes internal model tags and tool call markers from display output."""
         # Remove tags like <|...|>
         text = re.sub(r'<\|.*?\|>', '', text)
-        # Remove tool call lines
+        # Remove tool call lines: 'CALL: tool(args)' or 'functions.agent(args)'
         text = re.sub(r'CALL:.*?\n', '', text)
+        text = re.sub(r'functions\.\w+:.*?\n', '', text)
         return text.strip()
 
     def _extract_tool_call(self, text: str) -> Optional[str]:

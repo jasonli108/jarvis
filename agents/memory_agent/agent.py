@@ -31,9 +31,10 @@ class MemoryAgent(BaseAgent):
         obs_id = f"{agent}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
         
         # We store the full result but also index a summary for retrieval
+        # Increased limits to avoid losing crucial info like refusals
         self.collection.add(
-            documents=[f"Agent {agent} performed task: {task}. Result: {result[:500]}..."],
-            metadatas=[{"agent": agent, "task": task, "timestamp": timestamp, "full_result": result[:2000]}],
+            documents=[f"Agent {agent} performed task: {task}. Result: {result[:1000]}..."],
+            metadatas=[{"agent": agent, "task": task, "timestamp": timestamp, "full_result": result[:5000]}],
             ids=[obs_id]
         )
 

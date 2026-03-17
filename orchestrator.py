@@ -68,7 +68,7 @@ class SessionState(BaseModel):
     compressed_history: str = ""
     is_complete: bool = False
     step_count: int = 0
-    max_steps: int = 10
+    max_steps: int = 20
 
 class JarvisOrchestrator:
     def __init__(self, agents_dir='agents'):

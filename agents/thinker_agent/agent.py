@@ -34,7 +34,7 @@ class ThinkerAgent(BaseAgent):
         current_files = input_data.context.get("current_files", "Unknown")
         history = input_data.context.get("history", "No history yet.")
         return f"""
-        You are the Technical Lead. Solve the user's request by analyzing the current codebase and execution history.
+        You are the Technical Lead. Your goal is to SOLVE the user's request.
         
         User Request: {input_data.task}
         ACTUAL FILES IN CURRENT DIRECTORY: {current_files}
@@ -43,11 +43,12 @@ class ThinkerAgent(BaseAgent):
         {history}
         
         Instructions:
-        1. FIRST, check the history. If this request (or a similar one) was previously refused for ethical or technical reasons, ADOPT that refusal in your strategy and explain why.
-        2. SECOND, use 'codebase_investigator_agent' to map the architecture and dependencies of the project.
-        3. THIRD, develop a technical strategy based on the investigator's report.
+        1. FIRST, check the history. If this request (or a similar one) was previously refused for ethical or technical reasons, ADOPT that refusal in your strategy.
+        2. SECOND, if the architecture is already mapped in the history (via 'codebase_investigator_agent' or 'researcher_agent'), DO NOT repeat research. Move directly to a technical strategy for fixing or building the solution.
+        3. THIRD, if the architecture is NOT mapped, start with 'codebase_investigator_agent' to understand the project structure.
+        4. FOURTH, prioritize ACTION. If you have identified bugs, your strategy should be to FIX them using the 'coder_agent'.
         
-        Keep the strategy technical, dry, and grounded in the listed files and history.
+        Your output should be a clear, dry, technical roadmap for solving the problem.
         """
 
     def _get_routing_prompt(self, input_data: AgentInput) -> str:
@@ -64,13 +65,14 @@ class ThinkerAgent(BaseAgent):
         {history}
         
         CRITICAL RULES:
-        1. If the goal is not met, pick the most appropriate agent from the list.
-        2. If you need a deep architectural analysis of the project, call 'codebase_investigator_agent'.
-        3. If you need to explore a file path or find where a project is, call 'researcher_agent'.
-        4. If the task is finished (all steps complete), return "finish".
-        5. You MUST respond with ONLY a JSON object wrapped in triple backticks: ```json ... ```
-        6. DO NOT provide any preamble or commentary outside the JSON block.
-        7. Ensure the JSON is properly escaped, especially newlines in long strings.
+        1. If the goal is not met, pick the most appropriate agent.
+        2. PRIORITIZE ACTION: If bugs or tasks are identified and files are mapped, call 'coder_agent' to implement the fix.
+        3. AVOID LOOPING: If an agent's recent result is already in the history, do NOT call the same agent with the same task.
+        4. If you need a deep architectural analysis, call 'codebase_investigator_agent'.
+        5. If the task is finished (all goals achieved), return "finish".
+        6. You MUST respond with ONLY a JSON object wrapped in triple backticks: ```json ... ```
+        7. DO NOT provide any preamble or commentary outside the JSON block.
+        8. Ensure the JSON is properly escaped.
         
         REQUIRED FORMAT:
         ```json

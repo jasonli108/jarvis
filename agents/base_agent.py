@@ -161,17 +161,27 @@ class BaseAgent(ABC):
             )
 
             messages = [{"role": "user", "content": prompt}]
-            full_content = ""
+            
+            # Use .invoke() instead of .stream() for thinking models as it's more stable
+            # for capturing both reasoning and final content.
+            response = client.invoke(messages)
+            
+            full_content = response.content if response.content else ""
             full_reasoning = ""
             
-            for chunk in client.stream(messages):
-                if chunk.additional_kwargs and "reasoning_content" in chunk.additional_kwargs:
-                    full_reasoning += chunk.additional_kwargs["reasoning_content"]
-                if chunk.content:
-                    full_content += chunk.content
+            if hasattr(response, 'additional_kwargs') and "reasoning_content" in response.additional_kwargs:
+                full_reasoning = response.additional_kwargs["reasoning_content"]
+
+            # Log reasoning to a local temp file for debugging
+            if full_reasoning:
+                with open("/tmp/jarvis_reasoning.log", "a") as f:
+                    f.write(f"\n--- {self.name} Reasoning ---\n{full_reasoning}\n")
 
             self._last_reasoning = full_reasoning
-            return full_content or "Error: No response from NVIDIA model."
+            if not full_content:
+                return "Error: No response content from NVIDIA model."
+            
+            return full_content
         except ImportError:
             return "Error: langchain_nvidia_ai_endpoints not installed."
         except Exception as e:
@@ -197,17 +207,26 @@ class BaseAgent(ABC):
             )
 
             messages = [{"role": "user", "content": prompt}]
-            full_content = ""
+            
+            # Use .invoke() for stability with thinking models
+            response = client.invoke(messages)
+            
+            full_content = response.content if response.content else ""
             full_reasoning = ""
             
-            for chunk in client.stream(messages):
-                if chunk.additional_kwargs and "reasoning_content" in chunk.additional_kwargs:
-                    full_reasoning += chunk.additional_kwargs["reasoning_content"]
-                if chunk.content:
-                    full_content += chunk.content
+            if hasattr(response, 'additional_kwargs') and "reasoning_content" in response.additional_kwargs:
+                full_reasoning = response.additional_kwargs["reasoning_content"]
+
+            # Log reasoning to a local temp file for debugging
+            if full_reasoning:
+                with open("/tmp/jarvis_reasoning.log", "a") as f:
+                    f.write(f"\n--- {self.name} (Moonshot) Reasoning ---\n{full_reasoning}\n")
 
             self._last_reasoning = full_reasoning
-            return full_content or "Error: No response from MoonshotAI model."
+            if not full_content:
+                return "Error: No response content from MoonshotAI model."
+            
+            return full_content
         except ImportError:
             return "Error: langchain_nvidia_ai_endpoints not installed."
         except Exception as e:

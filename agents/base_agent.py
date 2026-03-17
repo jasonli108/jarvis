@@ -189,6 +189,14 @@ class BaseAgent(ABC):
 
             self._last_reasoning = full_reasoning
             if not full_content:
+                if full_reasoning:
+                    # Fallback: sometimes the model puts its whole answer in reasoning
+                    # or reasoning contains the actual useful output.
+                    # Strip the <think> tag if it's there
+                    clean_reasoning = re.sub(r'<think>.*?</think>', '', full_reasoning, flags=re.DOTALL)
+                    if clean_reasoning.strip():
+                        return clean_reasoning.strip()
+                    return full_reasoning.strip()
                 return "Error: No response content from NVIDIA model."
             
             return full_content
@@ -240,6 +248,12 @@ class BaseAgent(ABC):
 
             self._last_reasoning = full_reasoning
             if not full_content:
+                if full_reasoning:
+                    # Strip <think> tag if present
+                    clean_reasoning = re.sub(r'<think>.*?</think>', '', full_reasoning, flags=re.DOTALL)
+                    if clean_reasoning.strip():
+                        return clean_reasoning.strip()
+                    return full_reasoning.strip()
                 return "Error: No response content from MoonshotAI model."
             
             return full_content

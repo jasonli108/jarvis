@@ -169,28 +169,31 @@ class JarvisOrchestrator:
                     content = text.strip()
             
             # 3. Pre-processing for common LLM JSON errors
-            # Handle unescaped newlines in strings
-            # This is tricky, but we can try to find newlines that are NOT followed by a quote or bracket
-            # For now, let's just try to load it normally first
+            # Attempt basic repair for unescaped newlines in large strings
+            fixed_content = ""
+            in_string = False
+            for i, char in enumerate(content):
+                if char == '"' and (i == 0 or content[i-1] != '\\'):
+                    in_string = not in_string
+                if char == '\n' and in_string:
+                    fixed_content += '\\n'
+                else:
+                    fixed_content += char
+            
+            # Remove trailing commas that break standard JSON
+            fixed_content = re.sub(r',\s*([\]}])', r'\1', fixed_content)
+            
+            # Handle truncated responses: Balance braces
+            open_braces = fixed_content.count('{')
+            close_braces = fixed_content.count('}')
+            if open_braces > close_braces:
+                fixed_content += '}' * (open_braces - close_braces)
+            
             try:
-                return json.loads(content)
-            except json.JSONDecodeError:
-                # Attempt basic repair for unescaped newlines in large strings
-                # Replace literal newlines inside what looks like a JSON string
-                # This is a heuristic: replace newlines that are between quotes
-                fixed_content = ""
-                in_string = False
-                for i, char in enumerate(content):
-                    if char == '"' and (i == 0 or content[i-1] != '\\'):
-                        in_string = not in_string
-                    if char == '\n' and in_string:
-                        fixed_content += '\\n'
-                    else:
-                        fixed_content += char
-                
-                # Try loading again with fixed newlines and removing trailing commas
-                fixed_content = re.sub(r',\s*([\]}])', r'\1', fixed_content)
                 return json.loads(fixed_content)
+            except json.JSONDecodeError:
+                # Last resort: try to find any valid JSON object within
+                return None
 
         except Exception as e:
             # console.print(f"[dim red]JSON Extraction failed: {e}[/dim red]")

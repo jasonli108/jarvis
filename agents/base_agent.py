@@ -78,13 +78,68 @@ class BaseAgent(ABC):
         """Determines which LLM to call based on config or override."""
         config = get_model_config(self.name)
         
+        # Merge custom prompt if provided in config
+        custom_system_prompt = config.get("prompt", "")
+        if custom_system_prompt:
+            prompt = f"SYSTEM: {custom_system_prompt}\n\n{prompt}"
+        
         if config["type"] == "nvidia":
             return self._call_nvidia(prompt, config)
         elif config["type"] == "moonshotai":
             return self._call_moonshotai(prompt, config)
+        elif config["type"] == "openai":
+            model = model_override or config.get("model")
+            url = config.get("url")
+            return self._call_openai(prompt, model, url, config)
         else:
             model = model_override or config.get("model", "llama3.2:latest")
-            return self._call_ollama(prompt, model)
+            url = config.get("url", self.ollama_url)
+            return self._call_ollama(prompt, model, url)
+
+    def _call_openai(self, prompt: str, model: str, url: str, config: Dict[str, Any]) -> str:
+        """Calls an OpenAI-compatible /v1/chat/completions endpoint."""
+        api_key = os.getenv("OPENAI_API_KEY", "no-key")
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        }
+        
+        # Split prompt if it contains SYSTEM: prefix
+        messages = []
+        if "SYSTEM:" in prompt and "\n\nUSER:" in prompt:
+            parts = prompt.split("\n\nUSER:", 1)
+            system_part = parts[0].replace("SYSTEM:", "").strip()
+            user_part = parts[1].strip()
+            messages = [
+                {"role": "system", "content": system_part},
+                {"role": "user", "content": user_part}
+            ]
+        elif "SYSTEM:" in prompt and "\n\nGLOBAL ENVIRONMENT:" in prompt:
+             # Planning mode format
+            parts = prompt.split("\n\nGLOBAL ENVIRONMENT:", 1)
+            system_part = parts[0].replace("SYSTEM:", "").strip()
+            user_part = "GLOBAL ENVIRONMENT:" + parts[1].strip()
+            messages = [
+                {"role": "system", "content": system_part},
+                {"role": "user", "content": user_part}
+            ]
+        else:
+            messages = [{"role": "user", "content": prompt}]
+            
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": config.get("temperature", 0.7),
+            "max_tokens": config.get("max_tokens", 4096)
+        }
+        
+        try:
+            response = requests.post(url, json=payload, headers=headers, timeout=120)
+            response.raise_for_status()
+            data = response.json()
+            return data["choices"][0]["message"]["content"]
+        except Exception as e:
+            return f"Error calling OpenAI-compatible model at {url}: {str(e)}"
 
     def _call_nvidia(self, prompt: str, config: Dict[str, Any]) -> str:
         """Calls NVIDIA AI Foundation Endpoints via LangChain."""
@@ -158,8 +213,9 @@ class BaseAgent(ABC):
         except Exception as e:
             return f"Error calling MoonshotAI: {str(e)}"
 
-    def _call_ollama(self, prompt: str, model: str) -> str:
-        """Internal helper for Ollama API calls with increased limits."""
+    def _call_ollama(self, prompt: str, model: str, url: Optional[str] = None) -> str:
+        """Internal helper for Ollama or generic HTTP generate API calls."""
+        target_url = url or self.ollama_url
         payload = {
             "model": model, 
             "prompt": prompt, 
@@ -167,13 +223,13 @@ class BaseAgent(ABC):
             "options": {"num_ctx": 8192, "num_predict": 4096, "temperature": 0.1}
         }
         try:
-            response = requests.post(self.ollama_url, json=payload, timeout=120)
+            response = requests.post(target_url, json=payload, timeout=120)
             response.raise_for_status()
-            return response.json().get("response", "Error: No response from Ollama.")
+            return response.json().get("response", "Error: No response from model.")
         except requests.exceptions.ConnectionError:
-            return f"Error: Could not connect to Ollama on {self.ollama_url}"
+            return f"Error: Could not connect to {target_url}"
         except Exception as e:
-            return f"Error calling Ollama: {str(e)}"
+            return f"Error calling model at {target_url}: {str(e)}"
 
     def _execute_tool_call(self, tool_call_str: str) -> str:
         """Parses and executes a tool call like CALL: read_file(path='main.py')"""

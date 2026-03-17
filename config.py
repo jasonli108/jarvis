@@ -28,6 +28,25 @@ MOONSHOTAI_KIMI_K2_THINKING_CONFIG = {
     "enable_thinking": True,
 }
 
+# Example for OpenAI-compatible endpoints (Groq, vLLM, OpenRouter, etc.)
+# Requires OPENAI_API_KEY in your .env file
+OPENAI_COMPATIBLE_EXAMPLE = {
+    "type": "openai",
+    "url": "https://api.groq.com/openai/v1/chat/completions",
+    "model": "llama-3.3-70b-versatile",
+    "prompt": "You are a specialized Jarvis agent. Be concise and technical.",
+    "temperature": 0.7,
+    "max_tokens": 4096,
+}
+
+# Example for a custom/remote Ollama URL
+OLLAMA_REMOTE_EXAMPLE = {
+    "type": "ollama",
+    "url": "http://192.168.1.100:11434/api/generate",
+    "model": "deepseek-r1:14b",
+    "prompt": "You are a local helper agent. Focus on precision.",
+}
+
 AGENT_MODELS = {
     "default": NVIDIA_CONFIG,
     "thinker": MOONSHOTAI_KIMI_K2_THINKING_CONFIG,

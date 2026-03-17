@@ -65,14 +65,10 @@ class BaseAgent(ABC):
         text = re.sub(r'functions\.\w+:.*?\n', '', text)
         return text.strip()
 
-    def _extract_tool_call(self, text: str) -> Optional[str]:
-        """Robustly extracts a SINGLE tool call from LLM response."""
-        # Look for first occurrence of CALL: tool_name(...)
-        # We use a non-greedy match for arguments to avoid grabbing too much
-        match = re.search(r"CALL:\s*(\w+)\((.*?)\)", text)
-        if match:
-            return match.group(0)
-        return None
+    def _extract_tool_calls(self, text: str) -> List[str]:
+        """Extracts ALL tool calls from LLM response."""
+        # Find all occurrences of CALL: tool_name(...)
+        return re.findall(r"CALL:\s*\w+\(.*?\)", text)
 
     def _call_llm(self, prompt: str, model_override: Optional[str] = None) -> str:
         """Determines which LLM to call based on config or override."""
@@ -311,8 +307,10 @@ class BaseAgent(ABC):
             return f"Error parsing tool call: {str(e)}"
 
     def run_with_tools(self, input_data: AgentInput, system_prompt: str) -> str:
-        """Runs an agent with an iterative tool-calling loop."""
+        """Runs an agent with a parallel tool-calling loop."""
         import os
+        from concurrent.futures import ThreadPoolExecutor
+        
         cwd = os.getcwd()
         project_name = os.path.basename(cwd)
         try:
@@ -344,42 +342,61 @@ class BaseAgent(ABC):
         INSTRUCTIONS:
         1. Use tools to gather information before answering.
         2. To use a tool, output exactly: CALL: tool_name(arg='val')
-        3. DO NOT output multiple tool calls in one turn.
+        3. EFFICIENT EXECUTION: You can output MULTIPLE tool calls in one turn (one per line).
+           Example:
+           CALL: read_file(path='a.py')
+           CALL: read_file(path='b.py')
         4. If a tool fails (e.g. File Not Found), do NOT repeat the same call. Try listing the directory first.
         5. When you have enough info, provide your final response WITHOUT the 'CALL:' prefix.
         """
         
         max_iterations = 10
         iteration = 0
-        self._last_tool_call = "" # Reset for new run
+        self._last_tool_call = "" # Loop detection (basic check for single-call loops)
         
         while iteration < max_iterations:
             iteration += 1
             response = self._call_llm(full_prompt, input_data.model)
             
-            tool_call = self._extract_tool_call(response)
+            tool_calls = self._extract_tool_calls(response)
             
-            if tool_call:
-                # Loop detection: Prevent repeating the exact same call
-                if tool_call == self._last_tool_call:
-                    full_prompt += f"\nERROR: You just called '{tool_call}'. DO NOT repeat the same call. If the tool failed, try a different approach or provide a final response.\n"
+            if tool_calls:
+                # Deduplicate and check for basic single-call loop
+                unique_calls = list(dict.fromkeys(tool_calls))
+                if len(unique_calls) == 1 and unique_calls[0] == self._last_tool_call:
+                    full_prompt += f"\nERROR: You just called '{unique_calls[0]}'. DO NOT repeat the same call.\n"
                     continue
                 
-                self._last_tool_call = tool_call
+                self._last_tool_call = unique_calls[0]
                 
-                # Make tool call visible in console (clean name for display)
-                call_display = tool_call.replace('CALL:', '').strip()
-                if len(call_display) > 100: call_display = call_display[:100] + "..."
-                sys.__stderr__.write(f"\n\033[1;33m➲ {self.name} calling:\033[0m \033[36m{call_display}\033[0m\n")
-                sys.__stderr__.flush()
+                # Execute in parallel
+                with ThreadPoolExecutor(max_workers=min(len(unique_calls), 5)) as executor:
+                    # Submit all tasks
+                    futures = {executor.submit(self._execute_tool_call, call): call for call in unique_calls}
+                    
+                    results_block = f"\n{response}\n"
+                    for future in futures:
+                        call = futures[future]
+                        display_name = call.replace('CALL:', '').strip()
+                        if len(display_name) > 80: display_name = display_name[:80] + "..."
+                        
+                        sys.__stderr__.write(f"\n\033[1;33m➲ {self.name} calling:\033[0m \033[36m{display_name}\033[0m\n")
+                        sys.__stderr__.flush()
+                        
+                        try:
+                            tool_result = future.result()
+                            # Clean up long outputs for the prompt but log them to vault later?
+                            # For now, just include them.
+                            results_block += f"TOOL_RESULT ({call.strip()}): {tool_result}\n"
+                        except Exception as e:
+                            results_block += f"TOOL_RESULT ({call.strip()}): Error: {str(e)}\n"
                 
-                tool_result = self._execute_tool_call(tool_call)
-                
-                # Update prompt with tool output for the next turn
-                full_prompt += f"\n{response}\nTOOL_RESULT: {tool_result}\n"
+                full_prompt += results_block
             else:
                 # No more tool calls, return final response
                 return self._clean_content(response)
+                
+        return "Error: Maximum tool iterations reached without final answer."
                 
         return "Error: Maximum tool iterations reached without final answer."
 

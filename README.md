@@ -2,6 +2,8 @@
 
 Jarvis is a Python-based multi-agent orchestrator inspired by **OpenClaw**. It coordinates specialized sub-agents to solve complex technical tasks autonomously.
 
+See [VISION.md](VISION.md) for architectural trade-offs and project goals.
+
 ## 🚀 Key Features
 
 - **Multi-Agent Collaboration**: Orchestrator routes tasks between specialized agents (Thinker, Coder, Researcher, etc.).
@@ -32,12 +34,10 @@ python orchestrator.py skills
 
 ## 📂 Project Structure
 
-- `orchestrator.py`: Main entry point and router.
-- `agents/`: Directory containing specialized sub-agents.
-  - `doctor_agent/`: System health and diagnostics.
-  - `thinker_agent/`: Planning and routing logic.
-  - `coder_agent/`: Implementation and bug fixing.
-  - `...`: Other specialized agents.
+- `orchestrator.py`: Main entry point and **Brain** router.
+- `agents/`: Directory containing the specialized sub-agents:
+  - **The Strike Team (7 Workers)**: Thinker, Coder, Researcher, Librarian, Creator, Extractor, Doctor.
+  - **Internal Systems**: Memory, Validator, Codebase Investigator.
 - `skills/`: Domain-specific expert knowledge injected into agents on demand (e.g., `github/SKILL.md`).
 - `config.py`: Central configuration for models and trusted paths.
 - `agents/tools.py`: Shared toolset for file manipulation and command execution.

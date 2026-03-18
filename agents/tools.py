@@ -9,10 +9,12 @@ from typing import Dict, Any, Callable
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 try:
-    from config import TRUSTED_DIRECTORIES
+    from config import TRUSTED_DIRECTORIES, PROJECT_ROOT, VAULT_ROOT
 except ImportError:
     # Fallback if config is not found or TRUSTED_DIRECTORIES is missing
-    TRUSTED_DIRECTORIES = [os.getcwd(), "/tmp"]
+    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    VAULT_ROOT = os.path.expanduser("~/.jarvis/vault")
+    TRUSTED_DIRECTORIES = [os.getcwd(), os.path.expanduser("~/.jarvis"), PROJECT_ROOT, VAULT_ROOT]
 
 class Tool:
     def __init__(self, name: str, func: Callable, description: str):
@@ -34,9 +36,9 @@ def _normalize_path(path: str) -> str:
     path = os.path.expanduser(path)
     
     # Convert hallucinated 'home/jarvis' or 'Users/Researcher' to real paths
-    path = path.replace("/home/jarvis/codebase", "/home/yuheng108/CS/jarvis")
-    path = path.replace("/home/jarvis", "/home/yuheng108/CS/jarvis")
-    path = path.replace("/Users/Researcher/Documents/Obsidian/Vaults/Jarvis", "/home/yuheng108/myNotes/personal_notes")
+    path = path.replace("/home/jarvis/codebase", PROJECT_ROOT)
+    path = path.replace("/home/jarvis", PROJECT_ROOT)
+    path = path.replace("/Users/Researcher/Documents/Obsidian/Vaults/Jarvis", VAULT_ROOT)
     return path
 
 def is_trusted_path(path: str) -> bool:
@@ -115,7 +117,7 @@ def run_command(command: str) -> str:
             pass
 
     # Ensure 'python' points to the venv python
-    venv_python = "/home/yuheng108/CS/jarvis/venv/bin/python"
+    venv_python = os.path.join(PROJECT_ROOT, "venv/bin/python")
     if "python " in command:
         command = command.replace("python ", f"{venv_python} ")
     elif command.strip() == "python":

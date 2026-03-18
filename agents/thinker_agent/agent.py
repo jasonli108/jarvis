@@ -8,10 +8,7 @@ from agents.base_agent import BaseAgent, AgentInput, AgentOutput
 
 class ThinkerAgent(BaseAgent):
     def __init__(self):
-        super().__init__(
-            name="Thinker",
-            vault_dir="/home/yuheng108/myNotes/personal_notes/Jarvis_Agent_Data/thinker"
-        )
+        super().__init__(name="Thinker")
 
     def run(self, input_data: AgentInput) -> AgentOutput:
         # Check if we are in 'routing' mode via context

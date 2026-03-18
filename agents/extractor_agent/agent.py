@@ -8,10 +8,7 @@ from agents.base_agent import BaseAgent, AgentInput, AgentOutput
 
 class ExtractorAgent(BaseAgent):
     def __init__(self):
-        super().__init__(
-            name="Extractor",
-            vault_dir="/home/yuheng108/myNotes/personal_notes/Jarvis_Agent_Data/extractor"
-        )
+        super().__init__(name="Extractor")
 
     def run(self, input_data: AgentInput) -> AgentOutput:
         print(f"[{self.name}] Extracting structured data from: {input_data.task[:50]}...")

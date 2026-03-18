@@ -16,11 +16,12 @@ class MemoryAgent(BaseAgent):
     Compresses history into 'Observations' and 'Summaries' to save tokens.
     """
     def __init__(self):
-        super().__init__(
-            name="Memory",
-            vault_dir="/home/yuheng108/myNotes/personal_notes/Jarvis_Agent_Data/memory"
-        )
-        self.db_path = Path("/home/yuheng108/CS/jarvis/db/memory_store")
+        super().__init__(name="Memory")
+        try:
+            from config import PROJECT_ROOT
+            self.db_path = Path(PROJECT_ROOT) / "db" / "memory_store"
+        except ImportError:
+            self.db_path = Path(__file__).resolve().parent.parent.parent / "db" / "memory_store"
         self.db_path.mkdir(parents=True, exist_ok=True)
         self.client = chromadb.PersistentClient(path=str(self.db_path))
         self.collection = self.client.get_or_create_collection("observations")

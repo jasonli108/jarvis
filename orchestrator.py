@@ -28,9 +28,10 @@ from agents.memory_agent.agent import MemoryAgent
 
 # Safety: Import trusted directories
 try:
-    from config import TRUSTED_DIRECTORIES
+    from config import TRUSTED_DIRECTORIES, VAULT_ROOT
 except ImportError:
     TRUSTED_DIRECTORIES = []
+    VAULT_ROOT = os.path.expanduser("~/.jarvis/vault")
 
 from prompt_toolkit import PromptSession
 from prompt_toolkit.history import FileHistory
@@ -148,8 +149,8 @@ class JarvisOrchestrator:
             return AgentOutput(agent_name=agent_name, content=result_content)
 
     def save_workspace_files(self, history: List[Dict[str, Any]]):
-        """Saves code blocks to the /tmp/workspace/ folder."""
-        workspace_dir = Path("/tmp/workspace")
+        """Saves code blocks to the ~/.jarvis/workspace/ folder."""
+        workspace_dir = Path.home() / ".jarvis/workspace"
         workspace_dir.mkdir(parents=True, exist_ok=True)
         saved_files = []
 
@@ -222,7 +223,7 @@ class JarvisOrchestrator:
     def log_session(self, state: SessionState):
         """Logs the entire session to a Markdown file in the Obsidian vault."""
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        log_dir = Path("/home/yuheng108/myNotes/personal_notes/Jarvis_Agent_Data/orchestrator")
+        log_dir = Path(VAULT_ROOT) / "Jarvis_Agent_Data" / "orchestrator"
         log_dir.mkdir(parents=True, exist_ok=True)
         log_file = log_dir / f"Session_{timestamp}.md"
         
@@ -396,7 +397,7 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
     
     console.print("\n[bold green]Session Complete![/bold green]")
     if saved:
-        console.print(f"Files saved to /tmp/workspace: [blue]{', '.join([os.path.basename(f) for f in saved])}[/blue]")
+        console.print(f"Files saved to ~/.jarvis/workspace: [blue]{', '.join([os.path.basename(f) for f in saved])}[/blue]")
     console.print(f"Session logged to: [blue]{log_path}[/blue]")
 
 @app.command()

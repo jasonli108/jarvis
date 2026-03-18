@@ -14,11 +14,12 @@ warnings.filterwarnings("ignore", message=".*Found .* in available_models, but t
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 try:
-    from config import get_model_config
+    from config import get_model_config, VAULT_ROOT
 except ImportError:
     # Fallback if config is not found
     def get_model_config(name):
         return {"type": "ollama", "model": "llama3.2:latest"}
+    VAULT_ROOT = os.path.expanduser("~/.jarvis/vault")
 
 from abc import ABC, abstractmethod
 from typing import Optional, Any, Dict, List
@@ -51,7 +52,11 @@ class BaseAgent(ABC):
     """
     def __init__(self, name: str, vault_dir: Optional[str] = None):
         self.name = name
-        self.vault_dir = Path(vault_dir) if vault_dir else None
+        if vault_dir:
+            self.vault_dir = Path(vault_dir)
+        else:
+            # Use global VAULT_ROOT if provided by config
+            self.vault_dir = Path(VAULT_ROOT) / "Jarvis_Agent_Data" / self.name.lower()
         self.ollama_url = "http://localhost:11434/api/generate"
         self.tools = get_default_tools()
         self._last_reasoning = ""
@@ -181,7 +186,9 @@ class BaseAgent(ABC):
             
             # Log reasoning for debugging
             if full_reasoning:
-                with open("/tmp/jarvis_reasoning.log", "a") as f:
+                log_path = Path.home() / ".jarvis/jarvis_reasoning.log"
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(log_path, "a") as f:
                     f.write(f"\n--- {self.name} Reasoning ---\n{full_reasoning}\n")
 
             self._last_reasoning = full_reasoning
@@ -240,7 +247,9 @@ class BaseAgent(ABC):
                                 full_content += part
 
             if full_reasoning:
-                with open("/tmp/jarvis_reasoning.log", "a") as f:
+                log_path = Path.home() / ".jarvis/jarvis_reasoning.log"
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(log_path, "a") as f:
                     f.write(f"\n--- {self.name} (Moonshot) Reasoning ---\n{full_reasoning}\n")
 
             self._last_reasoning = full_reasoning
@@ -330,7 +339,7 @@ class BaseAgent(ABC):
         - Current Working Directory (CWD): {cwd}
         - Project Name: {project_name}
         - Files in CWD: {current_files}
-        - Obsidian Vault: /home/yuheng108/myNotes/personal_notes
+        - Obsidian Vault: {VAULT_ROOT}
         - Trusted Directories (Write Access): {trusted_str}
         - Current OS: Linux
         """
@@ -339,7 +348,12 @@ class BaseAgent(ABC):
         if hasattr(input_data, 'active_skills') and input_data.active_skills:
             skills_context = "\nACTIVE SKILLS (Expert Instructions):\n"
             for skill in input_data.active_skills:
-                skill_path = Path(f"/home/yuheng108/CS/jarvis/skills/{skill}/SKILL.md")
+                try:
+                    from config import PROJECT_ROOT
+                    skill_path = Path(PROJECT_ROOT) / "skills" / skill / "SKILL.md"
+                except ImportError:
+                    skill_path = Path(__file__).resolve().parent.parent / "skills" / skill / "SKILL.md"
+                
                 if skill_path.exists():
                     skills_context += f"\n--- {skill.upper()} SKILL ---\n"
                     try:

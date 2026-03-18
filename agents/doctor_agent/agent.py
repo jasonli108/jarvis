@@ -13,10 +13,7 @@ from agents.base_agent import BaseAgent, AgentInput, AgentOutput
 
 class DoctorAgent(BaseAgent):
     def __init__(self):
-        super().__init__(
-            name="Doctor",
-            vault_dir="/home/yuheng108/myNotes/personal_notes/Jarvis_Agent_Data/doctor"
-        )
+        super().__init__(name="Doctor")
 
     def run(self, input_data: AgentInput) -> AgentOutput:
         results = []
@@ -43,15 +40,17 @@ class DoctorAgent(BaseAgent):
 
     def _check_config(self) -> str:
         report = "### 🛠 Configuration Check\n"
-        config_path = Path("/home/yuheng108/CS/jarvis/config.py")
+        # Find PROJECT_ROOT relative to this file
+        project_root = Path(__file__).resolve().parent.parent.parent
+        config_path = project_root / "config.py"
         if config_path.exists():
-            report += "✅ `config.py` found.\n"
+            report += f"✅ `config.py` found at `{config_path}`.\n"
             try:
                 # We need to ensure we can import config
                 sys.path.append(str(config_path.parent))
-                import config
-                report += f"✅ `TRUSTED_DIRECTORIES` defined ({len(config.TRUSTED_DIRECTORIES)} entries).\n"
-                report += f"✅ `AGENT_MODELS` defined ({len(config.AGENT_MODELS)} agents configured).\n"
+                from config import PROJECT_ROOT, VAULT_ROOT, TRUSTED_DIRECTORIES, AGENT_MODELS
+                report += f"✅ `TRUSTED_DIRECTORIES` defined ({len(TRUSTED_DIRECTORIES)} entries).\n"
+                report += f"✅ `AGENT_MODELS` defined ({len(AGENT_MODELS)} agents configured).\n"
             except Exception as e:
                 report += f"❌ Error importing from `config.py`: {e}\n"
         else:
@@ -60,9 +59,10 @@ class DoctorAgent(BaseAgent):
 
     def _check_env(self) -> str:
         report = "### 🔐 Environment Check\n"
-        env_path = Path("/home/yuheng108/CS/jarvis/.env")
+        project_root = Path(__file__).resolve().parent.parent.parent
+        env_path = project_root / ".env"
         if env_path.exists():
-            report += "✅ `.env` file found.\n"
+            report += f"✅ `.env` file found at `{env_path}`.\n"
             keys = ["NVIDIA_API_KEY", "MOONSHOTAI_API_KEY", "OPENAI_API_KEY"]
             for key in keys:
                 if os.getenv(key):
@@ -123,16 +123,21 @@ class DoctorAgent(BaseAgent):
 
     def _check_vault(self) -> str:
         report = "### 📚 Vault Check\n"
-        vault_path = Path("/home/yuheng108/myNotes/personal_notes")
+        try:
+            from config import VAULT_ROOT
+            vault_path = Path(VAULT_ROOT)
+        except ImportError:
+            vault_path = Path(os.path.expanduser("~/.jarvis/vault"))
+            
         if vault_path.exists():
-            report += f"✅ Obsidian Vault found at `{vault_path}`.\n"
+            report += f"✅ Vault found at `{vault_path}`.\n"
             data_dir = vault_path / "Jarvis_Agent_Data"
             if data_dir.exists():
-                report += "✅ `Jarvis_Agent_Data` directory exists.\n"
+                report += f"✅ `Jarvis_Agent_Data` directory exists at `{data_dir}`.\n"
             else:
-                report += "⚠️ `Jarvis_Agent_Data` directory missing (logs will create it).\n"
+                report += f"⚠️ `Jarvis_Agent_Data` directory missing at `{data_dir}` (logs will create it).\n"
         else:
-            report += "❌ Obsidian Vault NOT found at specified path!\n"
+            report += f"❌ Vault NOT found at `{vault_path}`!\n"
         return report
 
 def preflight_check(command: str) -> Dict[str, Any]:

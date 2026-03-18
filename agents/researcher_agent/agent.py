@@ -8,10 +8,7 @@ from agents.base_agent import BaseAgent, AgentInput, AgentOutput
 
 class ResearcherAgent(BaseAgent):
     def __init__(self):
-        super().__init__(
-            name="Researcher",
-            vault_dir="/home/yuheng108/myNotes/personal_notes/Jarvis_Agent_Data/researcher"
-        )
+        super().__init__(name="Researcher")
 
     def run(self, input_data: AgentInput) -> AgentOutput:
         system_prompt = """

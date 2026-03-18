@@ -21,10 +21,7 @@ class CodebaseInvestigationReport(BaseModel):
 
 class CodebaseInvestigatorAgent(BaseAgent):
     def __init__(self):
-        super().__init__(
-            name="CodebaseInvestigator",
-            vault_dir="/home/yuheng108/myNotes/personal_notes/Jarvis_Agent_Data/codebase_investigator"
-        )
+        super().__init__(name="CodebaseInvestigator")
 
     def run(self, input_data: AgentInput) -> AgentOutput:
         print(f"[{self.name}] Deep investigation for: {input_data.task[:100]}...")

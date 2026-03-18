@@ -62,11 +62,16 @@ AGENT_MODELS = {
     "codebase_investigator": MOONSHOTAI_KIMI_K2_THINKING_CONFIG,
 }
 
+# Core Paths
+PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+# Default vault path in home directory, but can be overridden by env var
+VAULT_ROOT = os.getenv("JARVIS_VAULT_PATH", os.path.expanduser("~/.jarvis/vault"))
+
 # Safety: Only allow modifications within these directories
 TRUSTED_DIRECTORIES = [
-    "/home/yuheng108/CS/jarvis",
-    "/home/yuheng108/myNotes/personal_notes",
-    "/tmp"
+    PROJECT_ROOT,
+    VAULT_ROOT,
+    os.path.expanduser("~/.jarvis")
 ]
 
 def get_model_config(agent_name: str):

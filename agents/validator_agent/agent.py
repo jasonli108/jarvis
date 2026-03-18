@@ -8,10 +8,7 @@ from agents.base_agent import BaseAgent, AgentInput, AgentOutput
 
 class ValidatorAgent(BaseAgent):
     def __init__(self):
-        super().__init__(
-            name="Validator",
-            vault_dir="/home/yuheng108/myNotes/personal_notes/Jarvis_Agent_Data/validator"
-        )
+        super().__init__(name="Validator")
 
     def run(self, input_data: AgentInput) -> AgentOutput:
         print(f"[{self.name}] Validating current work against original intent...")

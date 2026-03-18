@@ -12,18 +12,21 @@ from chromadb.utils import embedding_functions
 # Add project root to sys.path to allow importing base_agent
 sys.path.append(str(Path(__file__).resolve().parent.parent.parent))
 
+try:
+    from config import VAULT_ROOT, PROJECT_ROOT
+except ImportError:
+    VAULT_ROOT = os.path.expanduser("~/.jarvis/vault")
+    PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from agents.base_agent import BaseAgent, AgentInput, AgentOutput
 
 # Configuration
-VAULT_PATH = Path("/home/yuheng108/myNotes/personal_notes")
-DB_PATH = Path("/home/yuheng108/CS/jarvis/db/chroma")
+VAULT_PATH = Path(VAULT_ROOT)
+DB_PATH = Path(PROJECT_ROOT) / "db/chroma"
 
 class LibrarianAgent(BaseAgent):
     def __init__(self):
-        super().__init__(
-            name="Librarian",
-            vault_dir=VAULT_PATH / "Jarvis_Agent_Data/librarian"
-        )
+        super().__init__(name="Librarian")
         # Initialize ChromaDB
         DB_PATH.mkdir(parents=True, exist_ok=True)
         self.chroma_client = chromadb.PersistentClient(path=str(DB_PATH))

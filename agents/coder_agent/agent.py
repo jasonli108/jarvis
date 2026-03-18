@@ -8,10 +8,7 @@ from agents.base_agent import BaseAgent, AgentInput, AgentOutput
 
 class CoderAgent(BaseAgent):
     def __init__(self):
-        super().__init__(
-            name="Coder",
-            vault_dir="/home/yuheng108/myNotes/personal_notes/Jarvis_Agent_Data/coder"
-        )
+        super().__init__(name="Coder")
 
     def run(self, input_data: AgentInput) -> AgentOutput:
         print(f"[{self.name}] Implementing solution following Plan -> Act -> Validate cycle...")

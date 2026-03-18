@@ -8,10 +8,7 @@ from agents.base_agent import BaseAgent, AgentInput, AgentOutput
 
 class CreatorAgent(BaseAgent):
     def __init__(self):
-        super().__init__(
-            name="Creator",
-            vault_dir="/home/yuheng108/myNotes/personal_notes/Jarvis_Agent_Data/creator"
-        )
+        super().__init__(name="Creator")
 
     def run(self, input_data: AgentInput) -> AgentOutput:
         print(f"[{self.name}] Generating content (README, Docs, etc.) for: {input_data.task[:50]}...")

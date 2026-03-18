@@ -71,13 +71,32 @@ class SessionState(BaseModel):
     max_steps: int = 20
 
 class JarvisOrchestrator:
-    def __init__(self, agents_dir='agents'):
+    def __init__(self, agents_dir='agents', skills_dir='skills'):
         # Ensure agents_dir is absolute based on where orchestrator.py is located
         self.base_path = Path(__file__).parent.resolve()
         self.agents_dir = self.base_path / agents_dir
+        self.skills_dir = self.base_path / skills_dir
         self.agents = {}
+        self.skills = {}
         self.router = ThinkerAgent()
         self.memory = MemoryAgent()
+
+    def discover_skills(self):
+        """Discovers all available skills in the skills directory."""
+        if not self.skills_dir.exists(): return
+        for skill_path in self.skills_dir.iterdir():
+            if skill_path.is_dir() and not skill_path.name.startswith(("_", "__")):
+                skill_name = skill_path.name
+                skill_file = skill_path / 'SKILL.md'
+                if skill_file.exists():
+                    # Just reading the first few lines for description
+                    try:
+                        content = skill_file.read_text(encoding='utf-8')
+                        desc_match = re.search(r'description:\s*(.*)', content)
+                        desc = desc_match.group(1).strip() if desc_match else "No description provided."
+                        self.skills[skill_name] = {'description': desc, 'path': skill_file}
+                    except:
+                        pass
 
     def discover_agents(self):
         """Discovers all sub-agents in the agents directory."""
@@ -96,7 +115,7 @@ class JarvisOrchestrator:
                         'module_path': agent_file
                     }
 
-    def call_agent(self, agent_name: str, task: str, context: Optional[Dict[str, Any]] = None) -> AgentOutput:
+    def call_agent(self, agent_name: str, task: str, context: Optional[Dict[str, Any]] = None, active_skills: Optional[List[str]] = None) -> AgentOutput:
         """Calls an agent to perform a task."""
         if agent_name not in self.agents:
             return AgentOutput(agent_name=agent_name, content=f"Agent '{agent_name}' not found.", success=False)
@@ -116,12 +135,13 @@ class JarvisOrchestrator:
                     agent_class = getattr(agent_module, attr)
                     break
             
+            input_data = AgentInput(task=task, context=context or {}, active_skills=active_skills or [])
             if agent_class:
                 agent_instance = agent_class()
-                return agent_instance.run(AgentInput(task=task, context=context or {}))
+                return agent_instance.run(input_data)
             else:
                 # Fallback to module-level run function
-                return agent_module.run(AgentInput(task=task, context=context or {}))
+                return agent_module.run(input_data)
         except Exception as e:
             # Ultimate fallback to task string if Pydantic model fails
             result_content = agent_module.run(task)
@@ -241,6 +261,23 @@ def main(ctx: typer.Context):
         console.print("[bold yellow]Goodbye![/bold yellow]")
 
 @app.command()
+def doctor():
+    """Run a system health check to ensure Jarvis is properly configured."""
+    orchestrator = JarvisOrchestrator()
+    orchestrator.discover_agents()
+    
+    if "doctor_agent" not in orchestrator.agents:
+        console.print("[bold red]Error:[/bold red] DoctorAgent not found in agents directory.")
+        return
+
+    console.print(Panel("[bold blue]Jarvis Doctor[/bold blue]\n[italic]Running system health checks...[/italic]", border_style="blue"))
+    
+    with console.status("[bold green]Diagnosing...") as status:
+        result = orchestrator.call_agent("doctor_agent", "Perform a full system health check.")
+        status.stop()
+        console.print(Panel(result.content, title="[bold green]Health Report[/bold green]", border_style="green", expand=True))
+
+@app.command()
 def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarvis to perform")):
     """Start a Jarvis session. Prompts for task if not provided."""
     if task is None:
@@ -248,6 +285,7 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
         
     orchestrator = JarvisOrchestrator()
     orchestrator.discover_agents()
+    orchestrator.discover_skills()
     state = SessionState(user_prompt=task)
 
     console.print(Panel(f"[bold blue]Jarvis Orchestrator[/bold blue]\n[italic]Task: {task}[/italic]", border_style="blue", expand=True))
@@ -281,19 +319,18 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
         while not state.is_complete and state.step_count < state.max_steps:
             state.step_count += 1
             
-            # Update history in case something happened? (optional but safer)
-            # state.compressed_history = orchestrator.memory.get_compressed_context(task)
-            
             status.update(f"[bold yellow]Step {state.step_count}: Routing...")
             
-            available_skills = ", ".join(orchestrator.agents.keys())
+            available_skills = ", ".join(orchestrator.skills.keys())
+            available_agents = ", ".join(orchestrator.agents.keys())
             
             route_output = orchestrator.router.run(AgentInput(
                 task=task,
                 context={
                     "mode": "route",
                     "history": state.compressed_history,
-                    "available_agents": available_skills,
+                    "available_agents": available_agents,
+                    "available_skills": available_skills,
                     "master_plan": state.master_plan
                 }
             ))
@@ -309,8 +346,11 @@ def chat(task: Optional[str] = typer.Argument(None, help="The task you want Jarv
                     state.is_complete = True
                     break
                 
-                status.update(f"[bold cyan]Agent {next_agent} is working...")
-                result = orchestrator.call_agent(next_agent, decision.get("task_for_agent", ""))
+                selected_skills = decision.get("skills", [])
+                skill_msg = f" with skills: {', '.join(selected_skills)}" if selected_skills else ""
+                
+                status.update(f"[bold cyan]Agent {next_agent} is working{skill_msg}...")
+                result = orchestrator.call_agent(next_agent, decision.get("task_for_agent", ""), active_skills=selected_skills)
                 
                 # 2. Store result in Memory
                 orchestrator.memory.store_observation(next_agent, decision.get("task_for_agent", ""), result.content)
@@ -371,6 +411,21 @@ def list():
     
     for name, info in orchestrator.agents.items():
         table.add_row(name, info['skill'])
+    
+    console.print(table)
+
+@app.command()
+def skills():
+    """List available context skills that can be injected into agents."""
+    orchestrator = JarvisOrchestrator()
+    orchestrator.discover_skills()
+    
+    table = Table(title="Available Jarvis Skills")
+    table.add_column("Skill", style="cyan")
+    table.add_column("Description", style="magenta")
+    
+    for name, info in orchestrator.skills.items():
+        table.add_row(name, info['description'])
     
     console.print(table)
 

@@ -98,6 +98,13 @@ def list_dir(path: str = ".") -> str:
 
 def run_command(command: str) -> str:
     """Runs a shell command safely, ensuring the current venv is used."""
+    # Preflight Check (OpenClaw-inspired)
+    # Check for shell variable bleed in script execution
+    # e.g. python -c "import os; print($VAR)" instead of os.environ.get('VAR')
+    if "python" in command and "$" in command:
+        if re.search(r'python.*[\'"].*?\$[A-Z_]+.*?[\'"]', command):
+            return "Error: Shell variable detected inside Python command string. In Python, use `os.environ.get('VAR')` instead of raw $VAR to avoid shell bleed."
+
     # Basic safety for destructive commands
     destructive_keywords = ["rm ", "mv ", "cp ", "chmod ", "chown ", "wget ", "curl "]
     if any(keyword in command for keyword in destructive_keywords):
@@ -145,12 +152,42 @@ def find_files(pattern: str, path: str = ".") -> str:
     except Exception as e:
         return str(e)
 
+def patch_file(path: str, search: str, replace: str) -> str:
+    """
+    Surgically replaces a block of text in a file. 
+    Use this for large files to avoid rewriting the whole thing.
+    Args: path, search, replace
+    """
+    path = _normalize_path(path)
+    if not is_trusted_path(path):
+        return f"Error: Path {path} is not in a trusted directory."
+        
+    p = Path(path)
+    if not p.exists():
+        return f"Error: File {path} does not exist."
+        
+    try:
+        content = p.read_text(encoding='utf-8')
+        if search not in content:
+            # Fallback: basic fuzzy search (strip whitespace)
+            if search.strip() in content.replace("    ", " ").replace("\t", " "):
+                 # Still not perfect, but LLMs often hallucinate exact spacing
+                 pass
+            return f"Error: The block to replace was not found exactly in {path}. Check spacing and indentation."
+        
+        new_content = content.replace(search, replace, 1) # Replace only first occurrence
+        p.write_text(new_content, encoding='utf-8')
+        return f"Successfully patched {path}"
+    except Exception as e:
+        return f"Error patching file: {str(e)}"
+
 # --- REGISTRY ---
 
 def get_default_tools() -> Dict[str, Tool]:
     return {
         "read_file": Tool("read_file", read_file, "Read a file. Args: path, start_line, end_line"),
         "write_file": Tool("write_file", write_file, "Write content to a file. Args: path, content"),
+        "patch_file": Tool("patch_file", patch_file, "Replace a block of text in a file. Args: path, search, replace"),
         "list_dir": Tool("list_dir", list_dir, "List files in a directory. Args: path"),
         "run_command": Tool("run_command", run_command, "Run a shell command. Args: command"),
         "grep_search": Tool("grep_search", grep_search, "Search for a pattern in files. Args: pattern, path"),

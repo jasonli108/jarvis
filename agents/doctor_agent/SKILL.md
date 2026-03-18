@@ -1,0 +1,1 @@
+The DoctorAgent performs system health checks, verifies configuration, and diagnoses common environment issues (e.g. missing API keys, path errors, dependency conflicts). Use it to ensure Jarvis is running in a healthy state.

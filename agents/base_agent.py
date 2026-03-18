@@ -33,6 +33,7 @@ class AgentInput(BaseModel):
     task: str
     context: Optional[Dict[str, Any]] = Field(default_factory=dict)
     model: Optional[str] = None # Now optional, will use config if None
+    active_skills: List[str] = Field(default_factory=list) # Skills to inject
 
 class AgentOutput(BaseModel):
     """Standardized output for all agents."""
@@ -334,7 +335,19 @@ class BaseAgent(ABC):
         - Current OS: Linux
         """
         
-        full_prompt = f"SYSTEM: {system_prompt}\n\n{env_context}\n\nUSER: {input_data.task}\n\nAvailable Tools:\n"
+        skills_context = ""
+        if hasattr(input_data, 'active_skills') and input_data.active_skills:
+            skills_context = "\nACTIVE SKILLS (Expert Instructions):\n"
+            for skill in input_data.active_skills:
+                skill_path = Path(f"/home/yuheng108/CS/jarvis/skills/{skill}/SKILL.md")
+                if skill_path.exists():
+                    skills_context += f"\n--- {skill.upper()} SKILL ---\n"
+                    try:
+                        skills_context += skill_path.read_text(encoding='utf-8')
+                    except Exception as e:
+                        skills_context += f"Error reading skill: {e}\n"
+        
+        full_prompt = f"SYSTEM: {system_prompt}\n{skills_context}\n{env_context}\n\nUSER: {input_data.task}\n\nAvailable Tools:\n"
         for t in self.tools.values():
             full_prompt += f"- {t.name}: {t.description}\n"
         

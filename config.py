@@ -58,6 +58,7 @@ AGENT_MODELS = {
     "creator": NVIDIA_CONFIG,
     "validator": NVIDIA_CONFIG,
     "librarian": NVIDIA_CONFIG,
+    "doctor": NVIDIA_CONFIG,
     "codebase_investigator": MOONSHOTAI_KIMI_K2_THINKING_CONFIG,
 }
 

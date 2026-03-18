@@ -54,12 +54,14 @@ class ThinkerAgent(BaseAgent):
     def _get_routing_prompt(self, input_data: AgentInput) -> str:
         history = input_data.context.get("history", "No history yet.")
         agents = input_data.context.get("available_agents", "thinker_agent, coder_agent, researcher_agent, librarian_agent, extractor_agent, creator_agent, validator_agent, codebase_investigator_agent")
+        skills = input_data.context.get("available_skills", "None")
         
         return f"""
         You are the Routing Logic. Decide the NEXT step based on the execution history.
         
         User Goal: {input_data.task}
         Available Agents: {agents}
+        Available Skills: {skills}
         
         Execution History:
         {history}
@@ -70,15 +72,21 @@ class ThinkerAgent(BaseAgent):
         3. AVOID LOOPING: If an agent's recent result is already in the history, do NOT call the same agent with the same task.
         4. If you need a deep architectural analysis, call 'codebase_investigator_agent'.
         5. If the task is finished (all goals achieved), return "finish".
-        6. You MUST respond with ONLY a JSON object wrapped in triple backticks: ```json ... ```
-        7. DO NOT provide any preamble or commentary outside the JSON block.
-        8. Ensure the JSON is properly escaped.
+        6. You can assign relevant 'Available Skills' to the agent by adding them to the 'skills' list in your JSON output.
+        
+        MULTI-AGENT SAFETY (Inspired by OpenClaw):
+        - Do NOT create/apply/drop 'git stash' entries unless explicitly requested.
+        - Do NOT switch branches or check out different branches unless explicitly requested.
+        - Avoid broad, destructive commands (e.g. 'rm -rf *') without absolute certainty.
+        - If a task involves many files, instruct the 'coder_agent' to handle them incrementally or use the 'patch_file' tool.
+        - Always verify changes using 'validator_agent' or by running tests.
         
         REQUIRED FORMAT:
         ```json
         {{
             "next_agent": "agent_name",
             "task_for_agent": "specific technical instructions",
+            "skills": ["skill_1", "skill_2"],
             "reason": "short explanation of why this agent was chosen"
         }}
         ```

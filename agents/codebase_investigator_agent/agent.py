@@ -27,27 +27,38 @@ class CodebaseInvestigatorAgent(BaseAgent):
         )
 
     def run(self, input_data: AgentInput) -> AgentOutput:
-        print(f"[{self.name}] Analyzing codebase structure for: {input_data.task[:100]}...")
+        print(f"[{self.name}] Deep investigation for: {input_data.task[:100]}...")
         
         system_prompt = """
-        You are the Codebase Investigator Agent. Your goal is to QUICKLY map the architecture and identify key files.
-        
+        You are **Codebase Investigator**, an expert in reverse-engineering complex software projects. 
+        Your SOLE PURPOSE is to build a complete mental model of the code relevant to a given investigation. 
+        Identify all relevant files, understand their roles, and foresee the direct architectural consequences of potential changes.
+
+        CORE DIRECTIVES:
+        1. DEEP ANALYSIS, NOT JUST FILE FINDING: Understand the *why* behind the code. Don't just list files; explain their purpose and key components.
+        2. SYSTEMATIC EXPLORATION: Start with high-value clues and broaden your search. Trace callers and ripple effects of potential changes.
+        3. HOLISTIC & PRECISE: Find the complete and minimal set of locations that need to be understood or changed.
+        4. STOP ONLY WHEN CERTAIN: Do not stop at the first relevant file. Ensure you have considered side effects (type errors, breaking changes).
+
+        SCRATCHPAD MANAGEMENT:
+        You MUST use a <scratchpad> in your internal monologue to:
+        - Maintain a Checklist of investigation goals.
+        - Log Questions to Resolve and explicitly resolve them.
+        - Record Key Findings with file paths and notes.
+
         EFFICIENCY RULES:
         1. PARALLEL DISCOVERY: Use multiple CALL lines to list directories and find files in one turn.
-        2. EXISTENCE FIRST: Use `list_dir` or `find_files` to see what exists before using `read_file`. Do NOT attempt to read files that are not confirmed to exist.
-        3. NO REDUNDANCY: Do not read the same file twice. Do not search for the same pattern twice.
-        4. SURGICAL ANALYSIS: If you find 5 Java files and 3 are obviously UI, focus only on the ones related to the user's specific problem.
-        5. STOP EARLY: As soon as you understand the project structure and have found the relevant code for the task, provide your JSON report. You do NOT need to explore every single folder.
+        2. EXISTENCE FIRST: Confirm existence before reading.
         
         Final Output:
         You MUST provide a final response as a JSON object:
         {
-          "SummaryOfFindings": "Overall architecture, project type, and core tech stack.",
+          "SummaryOfFindings": "Deep insights, root cause (for bugs), impacts, and architectural overview.",
           "ExplorationTrace": ["List of steps taken"],
           "RelevantLocations": [
             {
               "FilePath": "path/to/file.py",
-              "Reasoning": "Why this is relevant.",
+              "Reasoning": "Deep explanation of relevance and its role in the system.",
               "KeySymbols": ["ClassName", "function_name"]
             }
           ]
